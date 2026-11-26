@@ -158,11 +158,11 @@ export function AddScreen({
   };
 
   return (
-    <ScrollView
-      style={styles.scroll}
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
-    >
+    <View style={styles.scroll}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
       <Text style={styles.title}>{editing ? 'Edit record' : 'Add a record'}</Text>
       <Text style={styles.sub}>
         Real input: whatever you add here becomes evidence in your timeline,
@@ -292,16 +292,19 @@ export function AddScreen({
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
-      <Pressable style={styles.saveBtn} onPress={save}>
-        <Text style={styles.saveText}>{editing ? 'Save changes' : 'Add to timeline'}</Text>
-      </Pressable>
       {editing ? (
         <Pressable style={styles.deleteBtn} onPress={remove}>
           <Text style={styles.deleteText}>Delete this record</Text>
         </Pressable>
       ) : null}
-      <View style={{ height: 60 }} />
-    </ScrollView>
+      <View style={{ height: 24 }} />
+      </ScrollView>
+      <View style={styles.footer}>
+        <Pressable style={styles.saveBtn} onPress={save} accessibilityRole="button">
+          <Text style={styles.saveText}>{editing ? 'Save changes' : 'Add to timeline'}</Text>
+        </Pressable>
+      </View>
+    </View>
   );
 }
 
@@ -364,6 +367,13 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   saveText: { color: '#071018', fontSize: 15, fontWeight: '800', letterSpacing: 0.3 },
+  footer: {
+    padding: 12,
+    paddingBottom: 8,
+    borderTopWidth: 1,
+    borderTopColor: theme.border,
+    backgroundColor: theme.bg,
+  },
   deleteBtn: {
     borderRadius: 16,
     paddingVertical: 14,

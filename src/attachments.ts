@@ -106,11 +106,14 @@ export function isRecording(): boolean {
   return activeRecording != null;
 }
 
-/** Play an attached voice note. */
-export async function playAttachment(uri: string): Promise<void> {
+/** Play an attached voice note. onDone fires when playback finishes. */
+export async function playAttachment(uri: string, onDone?: () => void): Promise<void> {
   const player = createAudioPlayer({ uri });
   player.addListener('playbackStatusUpdate', (st: { didJustFinish?: boolean }) => {
-    if (st.didJustFinish) player.release();
+    if (st.didJustFinish) {
+      player.release();
+      onDone?.();
+    }
   });
   player.play();
 }

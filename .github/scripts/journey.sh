@@ -67,6 +67,11 @@ has(){
   grep -qi "$1" "$OUT/ui.xml"
 }
 
+rec_count(){
+  dump
+  grep -o '[0-9]\+ records' "$OUT/ui.xml" | head -1 | grep -o '[0-9]\+'
+}
+
 kbd_off(){
   # GBoard's suggestion strip popup becomes the focused window after typing,
   # which makes uiautomator dump only the popup and hides the app. BACK closes
@@ -112,6 +117,8 @@ sleep 18
 shot r01_first_launch.png
 tap "Got it" && sleep 3
 shot r02_timeline.png
+C0=$(rec_count)
+echo "baseline record count: $C0"
 
 fg(){
   adb shell am start -n "$ACT" >/dev/null 2>&1
@@ -149,7 +156,14 @@ sleep 1
 kbd_off
 tap "Add to timeline" && sleep 4
 if has "Seeded photo smoke" && has "Your journey"; then pass "photo record on timeline"; else fail "photo record on timeline"; fi
+C1=$(rec_count)
+if [ -n "$C0" ] && [ "$C1" = "$((C0+1))" ]; then pass "record count incremented on save ($C0->$C1)"; else fail "record count increment ($C0->$C1, expected $((C0+1)))"; fi
 shot r06_photo_saved.png
+tap "Seeded photo smoke" && sleep 3
+shot r06b_photo_detail.png
+if has "attached photo"; then pass "photo attachment renders in detail"; else fail "photo attachment renders in detail"; fi
+adb shell input keyevent KEYCODE_BACK
+sleep 2
 
 say "journey 2: voice note record/stop"
 fg
@@ -169,13 +183,18 @@ sleep 1
 kbd_off
 tap "Add to timeline" && sleep 4
 if has "Voice smoke test" && has "Your journey"; then pass "voice record on timeline"; else fail "voice record on timeline"; fi
+C2=$(rec_count)
+if [ -n "$C1" ] && [ "$C2" = "$((C1+1))" ]; then pass "record count incremented on voice save ($C1->$C2)"; else fail "record count increment on voice save ($C1->$C2)"; fi
 
 say "journey 3: playback from detail modal"
 fg
 tap "Voice smoke test" && sleep 3
 shot r09_detail_modal.png
+if has "Play voice note"; then pass "voice attachment renders in detail"; else fail "voice attachment renders in detail"; fi
 if tap "Play voice note"; then
-  sleep 4
+  sleep 2
+  if has "Playing"; then pass "playback state visible"; else fail "playback state visible"; fi
+  sleep 3
   pass "playback initiated"
 else
   fail "playback initiated"
@@ -189,11 +208,25 @@ sleep 2
 adb shell am start -n "$ACT"
 sleep 14
 shot r10_after_restart.png
-if has "Voice smoke test" && has "Seeded photo smoke"; then
+if has "Voice smoke test" && has "Seeded photo smoke" && has "Your journey"; then
   pass "records persist across force-stop"
 else
   fail "records persist across force-stop"
 fi
+tap "Voice smoke test" && sleep 3
+shot r10b_restart_detail.png
+if has "Play voice note"; then
+  pass "attachment survives restart"
+  if tap "Play voice note"; then
+    sleep 2
+    if has "Playing"; then pass "playback works after restart"; else fail "playback after restart"; fi
+    sleep 3
+  fi
+else
+  fail "attachment survives restart"
+fi
+adb shell input keyevent KEYCODE_BACK
+sleep 2
 
 say "journey 5: mic permission deny path"
 adb shell pm revoke "$PKG" android.permission.RECORD_AUDIO
@@ -216,6 +249,8 @@ if tap "Record the voice note"; then
 else
   fail "deny path: record button not found"
 fi
+adb shell pm grant "$PKG" android.permission.RECORD_AUDIO || true
+fg
 
 say "remaining tabs"
 fg

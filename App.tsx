@@ -49,6 +49,11 @@ export default function App() {
   const [selected, setSelected] = useState<Signal | null>(null);
   const [editing, setEditing] = useState<Signal | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [playing, setPlaying] = useState(false);
+
+  useEffect(() => {
+    setPlaying(false);
+  }, [selected?.id]);
 
   useEffect(() => {
     store.load(demoSignals).then(() => setLoaded(true));
@@ -185,11 +190,19 @@ export default function App() {
                   selected.attachmentMime?.startsWith('audio/') ? (
                     <Pressable
                       style={styles.modalBtn}
-                      onPress={() => playAttachment(selected.attachmentUri!)}
+                      onPress={() => {
+                        if (playing) return;
+                        setPlaying(true);
+                        playAttachment(selected.attachmentUri!, () =>
+                          setPlaying(false),
+                        );
+                      }}
                       accessibilityRole="button"
                     >
                       <Text style={styles.modalBtnText}>
-                        ▶ Play voice note · {selected.attachmentName}
+                        {playing
+                          ? '⏳ Playing…'
+                          : `▶ Play voice note · ${selected.attachmentName}`}
                       </Text>
                     </Pressable>
                   ) : null}
