@@ -105,7 +105,13 @@ shot r01_first_launch.png
 tap "Got it" && sleep 3
 shot r02_timeline.png
 
+fg(){
+  adb shell am start -n "$ACT" >/dev/null 2>&1
+  sleep 4
+}
+
 say "journey 1: photo record with seeded image"
+fg
 tap "Add" && sleep 3
 shot r03_add_photo.png
 if tap "Pick the actual photo"; then
@@ -115,16 +121,21 @@ if tap "Pick the actual photo"; then
   # The only photo in the picker is the seeded one (screencaps live in
   # /data/local/tmp, outside MediaStore). Its cell carries a content-desc
   # like "Photo taken on ..."; the smallest-area match is the cell itself.
+  # NOTE: the photo picker hands back a random cache filename, so attachment
+  # is confirmed by the "saved privately" hint, not the seed's name.
   tap "Photo taken on"
   sleep 5
 fi
-if ! has "lifecase-seed.png" 2>/dev/null && ! has "lifecache-seed.png"; then
-  echo "attach not confirmed; rescuing with BACK"
+shot r05_after_pick.png
+if has "Saved privately"; then
+  pass "photo attach via picker"
+else
+  fail "photo attach via picker"
+  echo "attach not confirmed; rescuing with BACK + relaunch"
   adb shell input keyevent KEYCODE_BACK
   sleep 2
+  fg
 fi
-shot r05_after_pick.png
-if has "lifecache-seed.png"; then pass "photo attach via picker"; else fail "photo attach via picker"; fi
 tap "e.g." && adb shell input text "Seeded%sphoto%ssmoke"
 sleep 1
 tap "Add to timeline" && sleep 4
@@ -132,6 +143,7 @@ if has "Seeded photo smoke"; then pass "photo record on timeline"; else fail "ph
 shot r06_photo_saved.png
 
 say "journey 2: voice note record/stop"
+fg
 tap "Add" && sleep 2
 tap "Voice note" && sleep 1
 if tap "Record the voice note"; then
@@ -149,6 +161,7 @@ tap "Add to timeline" && sleep 4
 if has "Voice smoke test"; then pass "voice record on timeline"; else fail "voice record on timeline"; fi
 
 say "journey 3: playback from detail modal"
+fg
 tap "Voice smoke test" && sleep 3
 shot r09_detail_modal.png
 if tap "Play voice note"; then
@@ -173,6 +186,7 @@ else
 fi
 
 say "journey 5: mic permission deny path"
+fg
 adb shell pm revoke "$PKG" android.permission.RECORD_AUDIO
 tap "Add" && sleep 2
 tap "Voice note" && sleep 1
@@ -194,6 +208,7 @@ else
 fi
 
 say "remaining tabs"
+fg
 tap "Recap" && sleep 4; shot r13_recap.png
 tap "Ask" && sleep 3; shot r14_ask.png
 tap "Data" && sleep 3; shot r15_data.png
