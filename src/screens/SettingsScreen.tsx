@@ -18,7 +18,7 @@ import { parseImport, IMPORT_MAX_RECORDS } from '../engine/importer';
 import * as Clipboard from 'expo-clipboard';
 
 const MAPPING: { need: string; how: string }[] = [
-  { need: 'Multimodal data ingestion', how: '8 signal types: photos, screenshots, voice notes, location, calendar, messages, documents, app activity. Manual entry + JSON import.' },
+  { need: 'Multimodal data ingestion', how: '8 signal types: photos, screenshots, voice notes, location, calendar, messages, documents, app activity. Real photo/document picking and voice recording (Android app), manual entry, JSON import.' },
   { need: 'Temporal event alignment', how: 'All signals normalized onto one chronological timeline, grouped by day.' },
   { need: 'Event clustering', how: 'Time-gap + location-proximity clustering turns scattered signals into events.' },
   { need: 'Evidence confidence', how: 'Every record carries a confidence score; evidence and inference are visually separated everywhere.' },
