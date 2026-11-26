@@ -54,7 +54,8 @@ jobs:
             set -x
             adb install -r app.apk
             PKG="${{ inputs.package }}"
-            ACT=$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "$PKG" | tail -n 1 | tr -d '\r')
+            ACT=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$PKG" | tail -n 1 | tr -d '\r')
+            if [ -z "$ACT" ]; then ACT="$PKG/.MainActivity"; fi
             echo "Launcher activity: $ACT"
             adb shell am start -n "$ACT"
             sleep 20
