@@ -161,7 +161,7 @@ if [ -n "$C0" ] && [ "$C1" = "$((C0+1))" ]; then pass "record count incremented 
 shot r06_photo_saved.png
 tap "Seeded photo smoke" && sleep 3
 shot r06b_photo_detail.png
-if has "attached photo"; then pass "photo attachment renders in detail"; else fail "photo attachment renders in detail"; fi
+if has '\.jpg\|\.jpeg\|\.png'; then pass "photo attachment renders in detail"; else fail "photo attachment renders in detail"; fi
 adb shell input keyevent KEYCODE_BACK
 sleep 2
 
