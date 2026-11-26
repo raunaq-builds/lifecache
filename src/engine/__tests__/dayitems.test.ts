@@ -78,3 +78,16 @@ test('inference: overnight rest groups with the evening it began on', () => {
   );
   assert.notEqual(startD.getDate(), endD.getDate(), 'span crosses midnight');
 });
+
+test('recap lines sort by real time, not alphabetically (9 AM before 10 AM)', async () => {
+  const { buildDayRecap } = await import('../recap');
+  const day = new Date('2026-11-24T00:00:00+05:30').getTime();
+  const sigs: Signal[] = [
+    { id: 'a', type: 'photo', title: 'nine am', timestamp: day + 9 * 3600000, source: 'manual', confidence: 0.95, createdAt: NOW, updatedAt: NOW },
+    { id: 'b', type: 'photo', title: 'eleven am', timestamp: day + 11 * 3600000, source: 'manual', confidence: 0.95, createdAt: NOW, updatedAt: NOW },
+  ];
+  const recap = buildDayRecap(day, sigs, NOW);
+  const i9 = recap.lines.findIndex((l) => l.startsWith('9:00 AM'));
+  const i11 = recap.lines.findIndex((l) => l.startsWith('11:00 AM'));
+  assert.ok(i9 !== -1 && i11 !== -1 && i9 < i11, `chronological, not string order: ${recap.lines.join(' | ')}`);
+});

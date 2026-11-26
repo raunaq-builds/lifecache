@@ -76,17 +76,28 @@ export function buildDayRecap(dayTs: number, all: Signal[], now: number): DayRec
   const typeCounts = new Map<string, number>();
   for (const s of evidence) typeCounts.set(s.type, (typeCounts.get(s.type) ?? 0) + 1);
 
-  const lines = clusters.map((c) => {
+  // Sort by real time, evidence before its inferred window on ties.
+  // (A string sort would put "10:00 AM" before "9:00 AM".)
+  const timed: { ts: number; rank: number; text: string }[] = clusters.map((c) => {
     const span =
       c.end - c.start > 60000
         ? `${fmtTime(c.start)} – ${fmtTime(c.end)}`
         : fmtTime(c.start);
-    return `${span} · ${c.title}${c.signals.length > 1 ? ` (${c.signals.length} signals)` : ''}`;
+    return {
+      ts: c.start,
+      rank: 0,
+      text: `${span} · ${c.title}${c.signals.length > 1 ? ` (${c.signals.length} signals)` : ''}`,
+    };
   });
   for (const inf of inferred) {
-    lines.push(`${fmtTime(inf.timestamp)} · ${inf.title} (inferred)`);
+    const span = inf.endTime
+      ? `${fmtTime(inf.timestamp)} – ${fmtTime(inf.endTime)}`
+      : fmtTime(inf.timestamp);
+    timed.push({ ts: inf.timestamp, rank: 1, text: `${span} · ${inf.title} (inferred)` });
   }
-  lines.sort();
+  const lines = timed
+    .sort((a, b) => a.ts - b.ts || a.rank - b.rank)
+    .map((x) => x.text);
 
   const headline =
     evidence.length === 0

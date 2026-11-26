@@ -34,7 +34,8 @@ const TABS: { key: Tab; label: string; icon: string }[] = [
 
 const initialTab = (): Tab => {
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
-    const hit = TABS.find((t) => window.location.hash === `#${t.key}`);
+    const base = window.location.hash.split('?')[0];
+    const hit = TABS.find((t) => base === `#${t.key}`);
     if (hit) return hit.key;
   }
   return 'timeline';
