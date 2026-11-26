@@ -102,7 +102,7 @@ export default function App() {
     <SafeAreaProvider>
       <View style={styles.root}>
         <StatusBar barStyle="light-content" />
-        <SafeAreaView style={styles.safe} edges={['top']}>
+        <SafeAreaView style={styles.safe} edges={['top','bottom']}>
           <View style={styles.frame}>
             <LinearGradient
               colors={['#17131F', '#100E16']}

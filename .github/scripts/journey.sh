@@ -31,6 +31,7 @@ try:
     xml = open(sys.argv[2], encoding='utf-8', errors='replace').read()
 except OSError:
     sys.exit(1)
+best = None
 for m in re.finditer(r'<node[^>]*>', xml):
     tag = m.group(0)
     def attr(n, tag=tag):
@@ -40,10 +41,15 @@ for m in re.finditer(r'<node[^>]*>', xml):
     if target in hay:
         b = re.search(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', attr('bounds'))
         if b:
-            x = (int(b.group(1)) + int(b.group(3))) // 2
-            y = (int(b.group(2)) + int(b.group(4))) // 2
-            print(x, y)
-            sys.exit(0)
+            x1, y1, x2, y2 = (int(b.group(i)) for i in range(1, 5))
+            area = (x2 - x1) * (y2 - y1)
+            if area <= 0:
+                continue
+            if best is None or area < best[0]:
+                best = (area, (x1 + x2) // 2, (y1 + y2) // 2)
+if best:
+    print(best[1], best[2])
+    sys.exit(0)
 sys.exit(1)
 PYEOF
 }
@@ -214,7 +220,8 @@ shot r16_monkey.png
 
 say "logcat"
 adb logcat -d -v brief > "$OUT/logcat.txt" 2>/dev/null || true
-N=$(grep -c "FATAL EXCEPTION" "$OUT/logcat.txt" 2>/dev/null || echo unknown)
+N=$(grep -c "FATAL EXCEPTION" "$OUT/logcat.txt" 2>/dev/null || true)
+N=$(echo "$N" | head -1)
 echo "fatal exceptions: $N" | tee -a "$RES"
 if [ "$N" = "0" ]; then pass "no fatal exceptions"; else fail "fatal exceptions: $N"; fi
 
