@@ -1,11 +1,12 @@
-import React, { useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { Signal, EventCluster } from '../types';
-import { theme } from '../theme';
+import { theme, radius, typeScale } from '../theme';
 import { clusterSignals } from '../engine/cluster';
 import { detectContradictions, inferGaps } from '../engine/inference';
 import { DAY_MS, dayStart, fmtDateLabel, fmtTime } from '../engine/recap';
-import { Card, SectionLabel } from '../components/ui';
+import { Card } from '../components/ui';
+import { FadeIn } from '../components/motion';
 import { SignalRow } from '../components/SignalRow';
 import { DEMO_NOTE } from '../data/demoSeed';
 
@@ -13,6 +14,15 @@ interface DayView {
   day: number;
   clusters: EventCluster[];
   inferred: Signal[];
+}
+
+function greeting(now: number): string {
+  const h = new Date(now).getHours();
+  if (h < 5) return 'Up late';
+  if (h < 12) return 'Good morning';
+  if (h < 17) return 'Good afternoon';
+  if (h < 21) return 'Good evening';
+  return 'Winding down';
 }
 
 export function TimelineScreen({
@@ -25,6 +35,7 @@ export function TimelineScreen({
   isDemo: boolean;
 }) {
   const now = Date.now();
+  const [issuesOpen, setIssuesOpen] = useState(false);
   const evidence = useMemo(
     () => signals.filter((s) => s.source !== 'inferred'),
     [signals],
@@ -49,43 +60,77 @@ export function TimelineScreen({
       }));
   }, [evidence, inferredAll]);
 
+  const totalRecords = evidence.length;
+
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.scroll}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+    >
+      <FadeIn>
+        <Text style={styles.heroKicker}>{greeting(now)}, Raunaq</Text>
+        <Text style={styles.heroTitle}>Your journey</Text>
+        <Text style={styles.heroSub}>
+          {totalRecords > 0
+            ? `${totalRecords} record${totalRecords === 1 ? '' : 's'} across ${days.length} day${days.length === 1 ? '' : 's'}`
+            : 'Nothing captured yet'}
+        </Text>
+      </FadeIn>
+
       {isDemo ? (
-        <View style={styles.demoNote}>
-          <Text style={styles.demoNoteText}>🧭 {DEMO_NOTE}</Text>
-        </View>
+        <FadeIn delay={80}>
+          <View style={styles.demoNote}>
+            <Text style={styles.demoNoteText}>🧭 {DEMO_NOTE}</Text>
+          </View>
+        </FadeIn>
       ) : null}
 
       {contradictions.length > 0 ? (
-        <View style={styles.contraWrap}>
-          <SectionLabel>Contradictions detected</SectionLabel>
-          {contradictions.map((c) => (
-            <View key={c.id} style={styles.contraCard}>
-              <Text style={styles.contraTitle}>⚠️ {c.reason}</Text>
-              <Text style={styles.contraHint}>{c.suggestion}</Text>
+        <FadeIn delay={120}>
+          <Pressable
+            onPress={() => setIssuesOpen((v) => !v)}
+            accessibilityRole="button"
+            accessibilityLabel={`${contradictions.length} thing${contradictions.length === 1 ? '' : 's'} worth a look. Tap to ${issuesOpen ? 'hide' : 'review'}.`}
+          >
+            <View style={styles.contraCard}>
+              <View style={styles.contraHead}>
+                <Text style={styles.contraTitle}>
+                  🌥 {contradictions.length === 1 ? 'One thing' : `${contradictions.length} things`} worth a look
+                </Text>
+                <Text style={styles.contraToggle}>{issuesOpen ? 'Hide' : 'Review'}</Text>
+              </View>
+              {issuesOpen
+                ? contradictions.map((c) => (
+                    <View key={c.id} style={styles.contraItem}>
+                      <Text style={styles.contraReason}>{c.reason}</Text>
+                      <Text style={styles.contraHint}>{c.suggestion}</Text>
+                    </View>
+                  ))
+                : null}
             </View>
-          ))}
-        </View>
+          </Pressable>
+        </FadeIn>
       ) : null}
 
       {days.length === 0 ? (
         <View style={styles.empty}>
-          <Text style={styles.emptyIcon}>🛰️</Text>
+          <Text style={styles.emptyIcon}>🌱</Text>
           <Text style={styles.emptyTitle}>No records yet</Text>
           <Text style={styles.emptyText}>
-            Add your first signal from the + tab: a photo, a place, a note.
-            LifeCache starts reconstructing as soon as real data lands.
+            Add your first record from the + tab: a photo, a place, a note.
+            LifeCache starts piecing your days together as soon as real data
+            lands.
           </Text>
         </View>
       ) : (
-        days.map((d) => (
-          <View key={d.day} style={styles.dayBlock}>
+        days.map((d, di) => (
+          <FadeIn key={d.day} delay={160 + di * 90} style={styles.dayBlock}>
             <View style={styles.dayHeader}>
               <View style={styles.dayDot} />
               <Text style={styles.dayTitle}>{fmtDateLabel(d.day, now)}</Text>
               <Text style={styles.dayCount}>
-                {d.clusters.reduce((n, c) => n + c.signals.length, 0)} signals
+                {d.clusters.reduce((n, c) => n + c.signals.length, 0)} records
               </Text>
             </View>
 
@@ -133,38 +178,60 @@ export function TimelineScreen({
                 </View>
               </View>
             ))}
-          </View>
+          </FadeIn>
         ))
       )}
-      <View style={{ height: 40 }} />
+      <View style={{ height: 48 }} />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   scroll: { flex: 1 },
-  content: { padding: 16 },
+  content: { padding: 20, paddingTop: 12 },
+  heroKicker: {
+    color: theme.accent,
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0.4,
+  },
+  heroTitle: {
+    color: theme.text,
+    fontSize: typeScale.hero,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+    marginTop: 4,
+  },
+  heroSub: {
+    color: theme.textDim,
+    fontSize: 14,
+    marginTop: 6,
+    marginBottom: 18,
+  },
   demoNote: {
-    backgroundColor: theme.violet + '14',
-    borderColor: theme.violet + '44',
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
+    backgroundColor: theme.violet + '10',
+    borderRadius: radius.md,
+    padding: 14,
     marginBottom: 14,
   },
   demoNoteText: { color: theme.textDim, fontSize: 12, lineHeight: 17 },
-  contraWrap: { marginBottom: 16 },
   contraCard: {
-    backgroundColor: theme.bad + '12',
-    borderColor: theme.bad + '55',
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 8,
+    backgroundColor: theme.warnSoft,
+    borderRadius: radius.md,
+    padding: 14,
+    marginBottom: 16,
   },
-  contraTitle: { color: theme.bad, fontSize: 13, fontWeight: '700', lineHeight: 18 },
-  contraHint: { color: theme.textDim, fontSize: 12, marginTop: 4, lineHeight: 17 },
-  empty: { alignItems: 'center', paddingVertical: 60, gap: 10 },
+  contraHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  contraTitle: { color: theme.warn, fontSize: 14, fontWeight: '600' },
+  contraToggle: { color: theme.warn, fontSize: 12, fontWeight: '700', opacity: 0.8 },
+  contraItem: { marginTop: 12 },
+  contraReason: { color: theme.text, fontSize: 13, lineHeight: 18 },
+  contraHint: { color: theme.textDim, fontSize: 12, marginTop: 3, lineHeight: 17 },
+  empty: { alignItems: 'center', paddingVertical: 64, gap: 10 },
   emptyIcon: { fontSize: 40 },
   emptyTitle: { color: theme.text, fontSize: 18, fontWeight: '700' },
   emptyText: {
@@ -174,50 +241,45 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     maxWidth: 320,
   },
-  dayBlock: { marginBottom: 10 },
+  dayBlock: { marginBottom: 12 },
   dayHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    marginBottom: 10,
-    marginTop: 8,
+    marginBottom: 12,
+    marginTop: 6,
   },
   dayDot: {
-    width: 10,
-    height: 10,
+    width: 9,
+    height: 9,
     borderRadius: 5,
     backgroundColor: theme.accent,
     shadowColor: theme.accent,
-    shadowOpacity: 0.9,
+    shadowOpacity: 0.8,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 0 },
   },
-  dayTitle: { color: theme.text, fontSize: 15, fontWeight: '800', flex: 1 },
-  dayCount: { color: theme.textFaint, fontSize: 11, fontWeight: '600' },
-  clusterWrap: { flexDirection: 'row', marginBottom: 10 },
+  dayTitle: { color: theme.text, fontSize: 16, fontWeight: '700', flex: 1 },
+  dayCount: { color: theme.textFaint, fontSize: 12, fontWeight: '500' },
+  clusterWrap: { flexDirection: 'row', marginBottom: 12 },
   rail: { width: 22, alignItems: 'center' },
   railDot: {
     width: 7,
     height: 7,
     borderRadius: 4,
-    backgroundColor: theme.violet,
-    marginTop: 20,
+    backgroundColor: theme.accentDeep,
+    marginTop: 22,
   },
   railDotInferred: { backgroundColor: theme.inferred },
-  railLine: { flex: 1, width: 1, backgroundColor: theme.border, marginTop: 4 },
+  railLine: { flex: 1, width: 1.5, backgroundColor: theme.border, marginTop: 4 },
   clusterBody: { flex: 1 },
   clusterHead: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    marginBottom: 4,
-    gap: 8,
+    marginBottom: 6,
+    gap: 10,
   },
-  clusterTime: {
-    color: theme.accent,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1,
-  },
-  clusterTitle: { color: theme.text, fontSize: 16, fontWeight: '800', marginTop: 2 },
-  clusterCount: { color: theme.textFaint, fontSize: 12, fontWeight: '700' },
+  clusterTime: { color: theme.textFaint, fontSize: 12, fontWeight: '600' },
+  clusterTitle: { color: theme.text, fontSize: 16, fontWeight: '600', marginTop: 2 },
+  clusterCount: { color: theme.textFaint, fontSize: 13, fontWeight: '600', marginTop: 2 },
 });

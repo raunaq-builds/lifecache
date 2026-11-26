@@ -102,21 +102,16 @@ export default function App() {
         <SafeAreaView style={styles.safe} edges={['top']}>
           <View style={styles.frame}>
             <LinearGradient
-              colors={['#0E1830', '#070B12']}
+              colors={['#17131F', '#100E16']}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={styles.header}
             >
               <View style={styles.headerRow}>
-                <View>
-                  <Text style={styles.wordmark}>LIFECACHE</Text>
-                  <Text style={styles.tagline}>
-                    personal experience reconstruction
-                  </Text>
-                </View>
+                <Text style={styles.wordmark}>lifecache</Text>
                 <View style={styles.onDevicePill}>
                   <View style={styles.onDeviceDot} />
-                  <Text style={styles.onDeviceText}>ON-DEVICE</Text>
+                  <Text style={styles.onDeviceText}>on-device</Text>
                 </View>
               </View>
             </LinearGradient>
@@ -221,13 +216,13 @@ const styles = StyleSheet.create({
       ? ({ borderLeftWidth: 1, borderRightWidth: 1, borderColor: theme.borderSoft } as object)
       : null),
   },
-  header: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 16 },
+  header: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 10 },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   wordmark: {
-    color: theme.text,
-    fontSize: 22,
-    fontWeight: '900',
-    letterSpacing: 5,
+    color: theme.textDim,
+    fontSize: 15,
+    fontWeight: '600',
+    letterSpacing: 1.5,
   },
   tagline: {
     color: theme.textDim,

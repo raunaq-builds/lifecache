@@ -44,9 +44,11 @@ export function SignalRow({
             {signal.detail}
           </Text>
         ) : null}
-        <View style={styles.confWrap}>
-          <ConfidenceBar value={signal.confidence} inferred={inferred} />
-        </View>
+        {!compact ? (
+          <View style={styles.confWrap}>
+            <ConfidenceBar value={signal.confidence} inferred={inferred} />
+          </View>
+        ) : null}
       </View>
     </Pressable>
   );

@@ -110,12 +110,12 @@ export function Card({
 
 const styles = StyleSheet.create({
   badge: {
-    borderRadius: 6,
-    paddingHorizontal: 7,
+    borderRadius: 999,
+    paddingHorizontal: 9,
     paddingVertical: 3,
     alignSelf: 'flex-start',
   },
-  badgeText: { fontSize: 9, fontWeight: '800', letterSpacing: 1.2 },
+  badgeText: { fontSize: 9, fontWeight: '700', letterSpacing: 1 },
   confRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
   confTrack: {
     flex: 1,
@@ -145,9 +145,7 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 13, fontWeight: '600' },
   card: {
     backgroundColor: theme.card,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: theme.borderSoft,
-    padding: 14,
+    borderRadius: radius.lg,
+    padding: 18,
   },
 });
