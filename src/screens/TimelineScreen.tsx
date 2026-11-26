@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
+import { hasSeenIntro, markIntroSeen } from '../onboarding';
 import { Signal, EventCluster } from '../types';
 import { theme, radius, typeScale } from '../theme';
 import { clusterSignals } from '../engine/cluster';
@@ -37,6 +38,14 @@ export function TimelineScreen({
 }) {
   const now = Date.now();
   const [issuesOpen, setIssuesOpen] = useState(false);
+  const [showIntro, setShowIntro] = useState(false);
+  useEffect(() => {
+    hasSeenIntro().then((seen) => setShowIntro(!seen));
+  }, []);
+  const dismissIntro = () => {
+    setShowIntro(false);
+    markIntroSeen();
+  };
   const evidence = useMemo(
     () => signals.filter((s) => s.source !== 'inferred'),
     [signals],
@@ -78,6 +87,32 @@ export function TimelineScreen({
             : 'Nothing captured yet'}
         </Text>
       </FadeIn>
+
+      {showIntro ? (
+        <FadeIn delay={60}>
+          <View style={styles.introCard}>
+            <Text style={styles.introTitle}>Welcome to LifeCache</Text>
+            <Text style={styles.introText}>
+              LifeCache rebuilds your days from records you give it. Three
+              things to know:{'\n\n'}
+              1. Everything stays on this device. No account, no cloud, no
+              tracking.{'\n'}
+              2. Nothing is captured on its own. Photos, documents and voice
+              notes are read only when you pick or record them.{'\n'}
+              3. Guesses are always labeled INFERRED and kept separate from
+              real evidence.
+            </Text>
+            <Pressable
+              style={styles.introBtn}
+              onPress={dismissIntro}
+              accessibilityRole="button"
+              accessibilityLabel="Got it, dismiss welcome"
+            >
+              <Text style={styles.introBtnText}>Got it</Text>
+            </Pressable>
+          </View>
+        </FadeIn>
+      ) : null}
 
       {isDemo ? (
         <FadeIn delay={80}>
@@ -220,6 +255,23 @@ const styles = StyleSheet.create({
     padding: 14,
     marginBottom: 14,
   },
+  introCard: {
+    backgroundColor: theme.cardSoft,
+    borderRadius: radius.lg,
+    padding: 18,
+    marginBottom: 14,
+  },
+  introTitle: { color: theme.text, fontSize: 17, fontWeight: '700' },
+  introText: { color: theme.textDim, fontSize: 13, lineHeight: 20, marginTop: 8 },
+  introBtn: {
+    alignSelf: 'flex-start',
+    backgroundColor: theme.accent,
+    borderRadius: 999,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    marginTop: 12,
+  },
+  introBtnText: { color: '#17131F', fontSize: 13, fontWeight: '700' },
   demoNoteText: { color: theme.textDim, fontSize: 12, lineHeight: 17 },
   contraCard: {
     backgroundColor: theme.warnSoft,

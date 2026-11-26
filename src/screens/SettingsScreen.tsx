@@ -119,8 +119,9 @@ export function SettingsScreen({
       <SectionLabel>Export records</SectionLabel>
       <Card style={{ marginBottom: 8 }}>
         <Text style={styles.hint}>
-          Copies every stored record as JSON to your clipboard. Your data, yours
-          to keep or move.
+          Copies every stored record as JSON to your clipboard. Records only:
+          attached photos, documents and voice notes are files on this device
+          and do not travel with the JSON.
         </Text>
         <Pressable style={styles.primaryBtn} onPress={doExport}>
           <Text style={styles.primaryBtnText}>Copy all records as JSON</Text>
@@ -143,10 +144,13 @@ export function SettingsScreen({
       <Pressable
         style={styles.rowBtn}
         onPress={() =>
-          confirm('Delete ALL records permanently?', async () => {
-            await store.replaceAll([]);
-            onDataChange();
-          })
+          confirm(
+            'Delete ALL records and their attached photos, documents and voice notes permanently? This cannot be undone.',
+            async () => {
+              await store.replaceAll([]);
+              onDataChange();
+            },
+          )
         }
       >
         <Text style={[styles.rowBtnText, { color: theme.bad }]}>🗑 Clear everything</Text>
@@ -173,6 +177,9 @@ export function SettingsScreen({
           • No automatic background capture in this build: it records what you
           enter, import, or explicitly pick (photo, document, voice note). The
           mic and photo library are touched only when you tap the button.{'\n'}
+          • Attaching a photo or document stores the file; LifeCache does not
+          read its contents (no OCR, no transcription) and does not infer time
+          or place from file metadata.{'\n'}
           • Everything is stored on this device only. No account, no cloud, no
           tracking.{'\n'}• Prototype built ahead of the SNH'26 build window
           (Dec 1–6) for exploration, not as a contest submission.

@@ -21,6 +21,23 @@ export const memoryAdapter = (): StorageAdapter & { data: Map<string, string> } 
 const KEY = 'lifecache.signals.v1';
 const SEED_FLAG = 'lifecache.seeded.v1';
 
+/** Best-effort deletion of app-private attachment files. Never throws. */
+function deleteAttachmentFiles(uris: string[]) {
+  (async () => {
+    try {
+      const FS = await import('expo-file-system/legacy');
+      for (const uri of uris) {
+        // Only app-private files; never content://, http(s):// or shared media.
+        if (uri.startsWith('file://') && uri.includes('/attachments/')) {
+          await FS.deleteAsync(uri, { idempotent: true }).catch(() => {});
+        }
+      }
+    } catch {
+      // node/test environment or storage unavailable: records are already gone
+    }
+  })();
+}
+
 type Listener = () => void;
 
 let seq = 0;
@@ -134,15 +151,23 @@ class Store {
   }
 
   async remove(id: string) {
+    const doomed = this.signals.find((s) => s.id === id);
     this.signals = this.signals.filter((s) => s.id !== id);
     this.emit();
     await this.persist();
+    if (doomed?.attachmentUri) deleteAttachmentFiles([doomed.attachmentUri]);
   }
 
   async replaceAll(next: Signal[]) {
+    const orphans = this.signals
+      .filter(
+        (s) => s.attachmentUri && !next.some((n) => n.attachmentUri === s.attachmentUri),
+      )
+      .map((s) => s.attachmentUri!);
     this.signals = next;
     this.emit();
     await this.persist();
+    if (orphans.length) deleteAttachmentFiles(orphans);
   }
 
   async importMany(inputs: NewSignal[]): Promise<number> {
