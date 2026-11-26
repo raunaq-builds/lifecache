@@ -1,0 +1,164 @@
+import React, { useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { Signal } from '../types';
+import { theme } from '../theme';
+import { buildDayRecap, daysWithSignals, dayStart, fmtDateLabel, DAY_MS } from '../engine/recap';
+import { Card, Chip, SectionLabel, Badge } from '../components/ui';
+import { SignalRow } from '../components/SignalRow';
+
+function chipLabel(d: number, now: number): string {
+  const today = dayStart(now);
+  if (d === today) return 'Today';
+  if (d === today - DAY_MS) return 'Yesterday';
+  return new Date(d).toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+}
+
+export function RecapScreen({
+  signals,
+  onSelectSignal,
+}: {
+  signals: Signal[];
+  onSelectSignal: (s: Signal) => void;
+}) {
+  const now = Date.now();
+  const days = useMemo(() => {
+    const list = daysWithSignals(signals);
+    const today = dayStart(now);
+    return list.includes(today) ? list : [today, ...list];
+  }, [signals, now]);
+  const [selected, setSelected] = useState<number | null>(null);
+  // Default to the most recent day that actually holds records.
+  const day = selected ?? daysWithSignals(signals)[0] ?? dayStart(now);
+  const recap = useMemo(() => buildDayRecap(day, signals, now), [day, signals, now]);
+
+  return (
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+      <SectionLabel>Pick a day</SectionLabel>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips}>
+        {days.map((d) => (
+          <Chip
+            key={d}
+            label={chipLabel(d, now)}
+            active={d === day}
+            onPress={() => setSelected(d)}
+          />
+        ))}
+      </ScrollView>
+
+      <View style={styles.heroCard}>
+        <Text style={styles.heroDate}>{fmtDateLabel(day, now)}</Text>
+        <Text style={styles.heroHeadline}>{recap.headline}</Text>
+        <View style={styles.badgeRow}>
+          <Badge label={`${recap.evidenceCount} EVIDENCE`} color={theme.evidence} filled />
+          <Badge label={`${recap.inferredCount} INFERRED`} color={theme.inferred} />
+        </View>
+      </View>
+
+      {recap.stats.length > 0 ? (
+        <View style={styles.statsGrid}>
+          {recap.stats.map((s) => (
+            <View key={s.label} style={styles.statBox}>
+              <Text style={styles.statValue} numberOfLines={2}>{s.value}</Text>
+              <Text style={styles.statLabel}>{s.label}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      {recap.lines.length > 0 ? (
+        <>
+          <SectionLabel>Reconstructed day</SectionLabel>
+          <Card style={{ marginBottom: 16 }}>
+            {recap.lines.map((l, i) => (
+              <View key={i} style={styles.lineRow}>
+                <View style={styles.lineDot} />
+                <Text style={styles.lineText}>{l}</Text>
+              </View>
+            ))}
+          </Card>
+        </>
+      ) : (
+        <View style={styles.empty}>
+          <Text style={styles.emptyText}>
+            Nothing stored for this day. Add what happened from the + tab and the
+            recap rebuilds itself.
+          </Text>
+        </View>
+      )}
+
+      {recap.signals.length > 0 ? (
+        <>
+          <SectionLabel>Every signal this day</SectionLabel>
+          <Card>
+            {recap.signals.map((s) => (
+              <SignalRow key={s.id} signal={s} compact onPress={() => onSelectSignal(s)} />
+            ))}
+          </Card>
+        </>
+      ) : null}
+
+      <Text style={styles.honesty}>
+        This recap is rule-based: deterministic logic over your stored records.
+        No AI model, no cloud. It only knows what the app has captured.
+      </Text>
+      <View style={{ height: 40 }} />
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  scroll: { flex: 1 },
+  content: { padding: 16 },
+  chips: { marginBottom: 14, flexGrow: 0 },
+  heroCard: {
+    backgroundColor: theme.cardSoft,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: theme.border,
+    padding: 18,
+    marginBottom: 14,
+  },
+  heroDate: {
+    color: theme.accent,
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 2,
+    textTransform: 'uppercase',
+  },
+  heroHeadline: {
+    color: theme.text,
+    fontSize: 22,
+    fontWeight: '800',
+    marginTop: 6,
+    lineHeight: 28,
+  },
+  badgeRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
+  statBox: {
+    flexGrow: 1,
+    flexBasis: '30%',
+    backgroundColor: theme.card,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: theme.borderSoft,
+    padding: 12,
+  },
+  statValue: { color: theme.text, fontSize: 15, fontWeight: '800' },
+  statLabel: { color: theme.textFaint, fontSize: 10, fontWeight: '700', marginTop: 4, letterSpacing: 0.6, textTransform: 'uppercase' },
+  lineRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 6 },
+  lineDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: theme.violet, marginTop: 6 },
+  lineText: { color: theme.textDim, fontSize: 13, flex: 1, lineHeight: 18 },
+  empty: { paddingVertical: 30, alignItems: 'center' },
+  emptyText: { color: theme.textDim, fontSize: 13, textAlign: 'center', maxWidth: 300, lineHeight: 19 },
+  honesty: {
+    color: theme.textFaint,
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 16,
+    fontStyle: 'italic',
+  },
+});

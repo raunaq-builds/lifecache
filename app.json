@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "lifecache",
+    "name": "LifeCache",
     "slug": "lifecache",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true
     },
@@ -16,10 +16,20 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "app.lifecache.mobile",
+      "versionCode": 1
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "owner": "raunaq-adlakha",
+    "backgroundColor": "#070B12",
+    "primaryColor": "#6EE7FF",
+    "extra": {
+      "eas": {
+        "projectId": "3614b19f-3a2a-4bfe-b06b-1a2cfbb48384"
+      }
     }
   }
 }

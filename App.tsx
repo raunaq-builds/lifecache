@@ -1,20 +1,305 @@
-import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  Pressable,
+  Modal,
+  Platform,
+  StatusBar,
+} from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { theme } from './src/theme';
+import { store } from './src/store';
+import { demoSignals } from './src/data/demoSeed';
+import { Signal, SIGNAL_META } from './src/types';
+import { TimelineScreen } from './src/screens/TimelineScreen';
+import { RecapScreen } from './src/screens/RecapScreen';
+import { AskScreen } from './src/screens/AskScreen';
+import { AddScreen } from './src/screens/AddScreen';
+import { SettingsScreen } from './src/screens/SettingsScreen';
+import { SignalRow } from './src/components/SignalRow';
+import { fmtDateLabel } from './src/engine/recap';
+
+type Tab = 'timeline' | 'recap' | 'ask' | 'add' | 'settings';
+
+const TABS: { key: Tab; label: string; icon: string }[] = [
+  { key: 'timeline', label: 'Timeline', icon: '☰' },
+  { key: 'recap', label: 'Recap', icon: '◐' },
+  { key: 'ask', label: 'Ask', icon: '✦' },
+  { key: 'add', label: 'Add', icon: '＋' },
+  { key: 'settings', label: 'Data', icon: '⚙' },
+];
+
+const initialTab = (): Tab => {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    const hit = TABS.find((t) => window.location.hash === `#${t.key}`);
+    if (hit) return hit.key;
+  }
+  return 'timeline';
+};
 
 export default function App() {
+  const version = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const [selected, setSelected] = useState<Signal | null>(null);
+  const [editing, setEditing] = useState<Signal | null>(null);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    store.load(demoSignals).then(() => setLoaded(true));
+  }, []);
+
+  const signals = store.all;
+  const isDemo = useMemo(
+    () => signals.length > 0 && signals.every((s) => s.id.startsWith('demo-')),
+    [version],
+  );
+
+  const openEdit = (s: Signal) => {
+    setSelected(null);
+    if (s.source === 'inferred') return; // inferred rows are generated, not editable
+    setEditing(s);
+    setTab('add');
+  };
+
+  const body = () => {
+    if (!loaded) {
+      return (
+        <View style={styles.loading}>
+          <Text style={styles.loadingMark}>✦</Text>
+          <Text style={styles.loadingText}>Loading your cache…</Text>
+        </View>
+      );
+    }
+    switch (tab) {
+      case 'timeline':
+        return <TimelineScreen signals={signals} onSelectSignal={setSelected} isDemo={isDemo} />;
+      case 'recap':
+        return <RecapScreen signals={signals} onSelectSignal={setSelected} />;
+      case 'ask':
+        return <AskScreen signals={signals} onSelectSignal={setSelected} />;
+      case 'add':
+        return (
+          <AddScreen
+            editing={editing}
+            onDone={() => {
+              setEditing(null);
+              setTab('timeline');
+            }}
+          />
+        );
+      case 'settings':
+        return <SettingsScreen signals={signals} onDataChange={() => setEditing(null)} />;
+    }
+  };
+
   return (
-    <View style={styles.container}>
-      <Text>Open up App.tsx to start working on your app!</Text>
-      <StatusBar style="auto" />
-    </View>
+    <SafeAreaProvider>
+      <View style={styles.root}>
+        <StatusBar barStyle="light-content" />
+        <SafeAreaView style={styles.safe} edges={['top']}>
+          <View style={styles.frame}>
+            <LinearGradient
+              colors={['#0E1830', '#070B12']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.header}
+            >
+              <View style={styles.headerRow}>
+                <View>
+                  <Text style={styles.wordmark}>LIFECACHE</Text>
+                  <Text style={styles.tagline}>
+                    personal experience reconstruction
+                  </Text>
+                </View>
+                <View style={styles.onDevicePill}>
+                  <View style={styles.onDeviceDot} />
+                  <Text style={styles.onDeviceText}>ON-DEVICE</Text>
+                </View>
+              </View>
+            </LinearGradient>
+
+            <View style={styles.body}>{body()}</View>
+
+            <View style={styles.tabbar}>
+              {TABS.map((t) => {
+                const active = tab === t.key;
+                return (
+                  <Pressable
+                    key={t.key}
+                    style={[styles.tab, active && styles.tabActive]}
+                    onPress={() => {
+                      if (t.key !== 'add') setEditing(null);
+                      setTab(t.key);
+                    }}
+                  >
+                    <Text style={[styles.tabIcon, active && styles.tabIconActive]}>
+                      {t.icon}
+                    </Text>
+                    <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
+                      {t.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        </SafeAreaView>
+
+        <Modal
+          visible={!!selected}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setSelected(null)}
+        >
+          <Pressable style={styles.modalBackdrop} onPress={() => setSelected(null)}>
+            <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
+              {selected ? (
+                <View>
+                  <Text style={styles.modalKicker}>
+                    {SIGNAL_META[selected.type].label} · {fmtDateLabel(selected.timestamp)}
+                  </Text>
+                  <SignalRow signal={selected} />
+                  {selected.people && selected.people.length > 0 ? (
+                    <Text style={styles.modalMeta}>👥 {selected.people.join(', ')}</Text>
+                  ) : null}
+                  <Text style={styles.modalMeta}>
+                    Source: {selected.source} · recorded{' '}
+                    {new Date(selected.createdAt).toLocaleDateString('en-IN')}
+                  </Text>
+                  <Text style={styles.modalNote}>
+                    {selected.source === 'inferred'
+                      ? 'The percentage is inference confidence: how strongly the on-device rules support this reconstruction from surrounding evidence. It is a heuristic, not verified fact.'
+                      : 'The percentage is source reliability: the weight this record\u2019s source gets (manual entry, imported file, sensor log). It is a heuristic, not verified fact.'}
+                  </Text>
+                  {selected.source !== 'inferred' ? (
+                    <Pressable style={styles.modalBtn} onPress={() => openEdit(selected)}>
+                      <Text style={styles.modalBtnText}>Edit or delete</Text>
+                    </Pressable>
+                  ) : (
+                    <Text style={styles.modalMeta}>
+                      Generated by gap inference — edit the surrounding evidence to
+                      change it.
+                    </Text>
+                  )}
+                  <Pressable style={styles.modalClose} onPress={() => setSelected(null)}>
+                    <Text style={styles.modalCloseText}>Close</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </Pressable>
+          </Pressable>
+        </Modal>
+      </View>
+    </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
+  modalNote: {
+    color: theme.textFaint,
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 6,
   },
+  root: {
+    flex: 1,
+    backgroundColor: theme.bg,
+    ...(Platform.OS === 'web'
+      ? ({ height: '100vh', overflow: 'hidden' } as object)
+      : null),
+  },
+  safe: { flex: 1, alignItems: 'center' },
+  frame: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 520,
+    backgroundColor: theme.bg,
+    ...(Platform.OS === 'web'
+      ? ({ borderLeftWidth: 1, borderRightWidth: 1, borderColor: theme.borderSoft } as object)
+      : null),
+  },
+  header: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 16 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  wordmark: {
+    color: theme.text,
+    fontSize: 22,
+    fontWeight: '900',
+    letterSpacing: 5,
+  },
+  tagline: {
+    color: theme.textDim,
+    fontSize: 10,
+    letterSpacing: 1.6,
+    textTransform: 'uppercase',
+    marginTop: 3,
+  },
+  onDevicePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: theme.evidence + '55',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  onDeviceDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: theme.evidence },
+  onDeviceText: { color: theme.evidence, fontSize: 9, fontWeight: '800', letterSpacing: 1.4 },
+  body: { flex: 1 },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  loadingMark: { fontSize: 34, color: theme.accent },
+  loadingText: { color: theme.textDim, fontSize: 13 },
+  tabbar: {
+    flexDirection: 'row',
+    borderTopWidth: 1,
+    borderTopColor: theme.border,
+    backgroundColor: theme.bgSoft,
+    paddingBottom: Platform.OS === 'web' ? 8 : 4,
+    paddingTop: 6,
+  },
+  tab: { flex: 1, alignItems: 'center', paddingVertical: 4, borderRadius: 12 },
+  tabActive: { backgroundColor: theme.card },
+  tabIcon: { fontSize: 17, color: theme.textFaint },
+  tabIconActive: { color: theme.accent },
+  tabLabel: { fontSize: 10, fontWeight: '700', color: theme.textFaint, marginTop: 2, letterSpacing: 0.4 },
+  tabLabelActive: { color: theme.accent },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(3,6,12,0.75)',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+  },
+  modalCard: {
+    backgroundColor: theme.bgSoft,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderWidth: 1,
+    borderColor: theme.border,
+    padding: 18,
+    width: '100%',
+    maxWidth: 520,
+  },
+  modalKicker: {
+    color: theme.accent,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.6,
+    textTransform: 'uppercase',
+    marginBottom: 4,
+  },
+  modalMeta: { color: theme.textFaint, fontSize: 12, marginTop: 8 },
+  modalBtn: {
+    marginTop: 14,
+    borderWidth: 1,
+    borderColor: theme.accent + '66',
+    borderRadius: 12,
+    paddingVertical: 11,
+    alignItems: 'center',
+  },
+  modalBtnText: { color: theme.accent, fontSize: 14, fontWeight: '700' },
+  modalClose: { marginTop: 10, paddingVertical: 10, alignItems: 'center' },
+  modalCloseText: { color: theme.textDim, fontSize: 13, fontWeight: '600' },
 });

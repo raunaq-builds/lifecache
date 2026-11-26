@@ -1,0 +1,123 @@
+import { EventCluster, Signal } from '../types';
+import { clusterSignals, haversineKm } from './cluster';
+import { inferGaps } from './inference';
+
+export function dayStart(ts: number): number {
+  const d = new Date(ts);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+export const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function fmtTime(ts: number): string {
+  const d = new Date(ts);
+  let h = d.getHours();
+  const m = d.getMinutes().toString().padStart(2, '0');
+  const ap = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return `${h}:${m} ${ap}`;
+}
+
+export function fmtDateLabel(ts: number, now = Date.now()): string {
+  const d0 = dayStart(ts);
+  const today = dayStart(now);
+  const diffDays = Math.round((d0 - today) / DAY_MS);
+  const base = new Date(ts).toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+  if (diffDays === 0) return `Today · ${base}`;
+  if (diffDays === -1) return `Yesterday · ${base}`;
+  return base;
+}
+
+export interface DayRecap {
+  date: number;
+  headline: string;
+  lines: string[];
+  stats: { label: string; value: string }[];
+  signals: Signal[];
+  clusters: EventCluster[];
+  evidenceCount: number;
+  inferredCount: number;
+}
+
+function distTravelledKm(signals: Signal[]): number {
+  const locs = signals
+    .filter((s) => s.lat != null && s.lon != null)
+    .sort((a, b) => a.timestamp - b.timestamp);
+  let km = 0;
+  for (let i = 1; i < locs.length; i++) {
+    const d = haversineKm(locs[i - 1], locs[i]);
+    if (d < 500) km += d; // ignore contradiction-scale jumps
+  }
+  return km;
+}
+
+/**
+ * Rule-based day recap. Deterministic: no model, no network.
+ * Every line is built from actual stored records.
+ */
+export function buildDayRecap(dayTs: number, all: Signal[], now: number): DayRecap {
+  const start = dayStart(dayTs);
+  const end = start + DAY_MS;
+  const evidence = all.filter(
+    (s) => s.source !== 'inferred' && s.timestamp >= start && s.timestamp < end,
+  );
+  const inferred = inferGaps(
+    all.filter((s) => s.source !== 'inferred'),
+    now,
+  ).filter((s) => s.timestamp >= start && s.timestamp < end);
+  const clusters = clusterSignals(evidence);
+  const places = [...new Set(evidence.map((s) => s.place).filter(Boolean))] as string[];
+  const km = distTravelledKm(evidence);
+  const typeCounts = new Map<string, number>();
+  for (const s of evidence) typeCounts.set(s.type, (typeCounts.get(s.type) ?? 0) + 1);
+
+  const lines = clusters.map((c) => {
+    const span =
+      c.end - c.start > 60000
+        ? `${fmtTime(c.start)} – ${fmtTime(c.end)}`
+        : fmtTime(c.start);
+    return `${span} · ${c.title}${c.signals.length > 1 ? ` (${c.signals.length} signals)` : ''}`;
+  });
+  for (const inf of inferred) {
+    lines.push(`${fmtTime(inf.timestamp)} · ${inf.title} (inferred)`);
+  }
+  lines.sort();
+
+  const headline =
+    evidence.length === 0
+      ? 'Nothing recorded on this day yet'
+      : `${clusters.length} event${clusters.length === 1 ? '' : 's'} · ${evidence.length} signal${evidence.length === 1 ? '' : 's'}${
+          places.length ? ` · ${places.length} place${places.length === 1 ? '' : 's'}` : ''
+        }`;
+
+  const stats: { label: string; value: string }[] = [
+    { label: 'Signals', value: String(evidence.length) },
+    { label: 'Events', value: String(clusters.length) },
+    { label: 'Inferred gaps', value: String(inferred.length) },
+  ];
+  if (km > 0.5) stats.push({ label: 'Distance covered', value: `${km.toFixed(0)} km` });
+  if (places.length) stats.push({ label: 'Places', value: places.slice(0, 3).join(', ') + (places.length > 3 ? ` +${places.length - 3}` : '') });
+
+  return {
+    date: start,
+    headline,
+    lines,
+    stats,
+    signals: [...evidence, ...inferred].sort((a, b) => a.timestamp - b.timestamp),
+    clusters,
+    evidenceCount: evidence.length,
+    inferredCount: inferred.length,
+  };
+}
+
+/** All distinct days that hold at least one signal, newest first. */
+export function daysWithSignals(all: Signal[]): number[] {
+  const set = new Map<number, true>();
+  for (const s of all) set.set(dayStart(s.timestamp), true);
+  return [...set.keys()].sort((a, b) => b - a);
+}

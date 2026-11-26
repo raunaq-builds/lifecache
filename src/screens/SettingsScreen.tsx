@@ -1,0 +1,216 @@
+import React, { useMemo, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TextInput,
+  Pressable,
+  Alert,
+} from 'react-native';
+import { Signal, SignalType, SIGNAL_META } from '../types';
+import { theme } from '../theme';
+import { store, NewSignal } from '../store';
+import { demoSignals } from '../data/demoSeed';
+import { Card, SectionLabel, Badge } from '../components/ui';
+import { daysWithSignals } from '../engine/recap';
+import { parseImport, IMPORT_MAX_RECORDS } from '../engine/importer';
+
+const MAPPING: { need: string; how: string }[] = [
+  { need: 'Multimodal data ingestion', how: '8 signal types: photos, screenshots, voice notes, location, calendar, messages, documents, app activity. Manual entry + JSON import.' },
+  { need: 'Temporal event alignment', how: 'All signals normalized onto one chronological timeline, grouped by day.' },
+  { need: 'Event clustering', how: 'Time-gap + location-proximity clustering turns scattered signals into events.' },
+  { need: 'Evidence confidence', how: 'Every record carries a confidence score; evidence and inference are visually separated everywhere.' },
+  { need: 'Missing-event inference', how: 'Rule-based gap filling: overnight rest, unlogged travel legs, unaccounted windows. Always labelled INFERRED.' },
+  { need: 'Contradiction handling', how: 'Impossible-travel detection (physically impossible jumps) and overlapping calendar events are flagged, never silently resolved.' },
+  { need: 'Timeline reconstruction', how: 'Ask questions like "what happened last friday" and get a rebuilt sequence with the evidence/inference split.' },
+];
+
+export function SettingsScreen({
+  signals,
+  onDataChange,
+}: {
+  signals: Signal[];
+  onDataChange: () => void;
+}) {
+  const [importText, setImportText] = useState('');
+  const [importMsg, setImportMsg] = useState('');
+  const days = useMemo(() => daysWithSignals(signals).length, [signals]);
+  const inferred = signals.filter((s) => s.source === 'inferred').length;
+
+  const confirm = (msg: string, action: () => Promise<void>) => {
+    if (typeof window !== 'undefined' && window.confirm) {
+      if (window.confirm(msg)) action();
+    } else {
+      Alert.alert('Are you sure?', msg, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Confirm', style: 'destructive', onPress: () => action() },
+      ]);
+    }
+  };
+
+  const doImport = async () => {
+    setImportMsg('');
+    const result = parseImport(importText);
+    if (result.valid.length) await store.importMany(result.valid);
+    const parts: string[] = [];
+    if (result.valid.length) {
+      parts.push(
+        `Imported ${result.valid.length} record${result.valid.length === 1 ? '' : 's'}.`,
+      );
+    }
+    if (result.errors.length) parts.push(`Skipped: ${result.errors.join('; ')}`);
+    setImportMsg(parts.join(' ') || 'Nothing imported.');
+    if (result.valid.length) {
+      setImportText('');
+      onDataChange();
+    }
+  };
+
+  return (
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+      <Text style={styles.title}>Data & about</Text>
+
+      <View style={styles.statsRow}>
+        <View style={styles.statBox}>
+          <Text style={styles.statValue}>{signals.length}</Text>
+          <Text style={styles.statLabel}>records</Text>
+        </View>
+        <View style={styles.statBox}>
+          <Text style={styles.statValue}>{days}</Text>
+          <Text style={styles.statLabel}>days</Text>
+        </View>
+        <View style={styles.statBox}>
+          <Text style={styles.statValue}>{inferred}</Text>
+          <Text style={styles.statLabel}>inferred</Text>
+        </View>
+      </View>
+
+      <SectionLabel>Import records (JSON)</SectionLabel>
+      <Card style={{ marginBottom: 8 }}>
+        <Text style={styles.hint}>
+          {'Paste an array like:\n[{"type":"photo","at":"2026-11-24T09:12:00+05:30","title":"…","place":"…"}]'}
+          {`\nLimit: ${IMPORT_MAX_RECORDS} records per import.`}
+        </Text>
+        <TextInput
+          style={styles.importBox}
+          value={importText}
+          onChangeText={setImportText}
+          placeholder="Paste JSON here"
+          placeholderTextColor={theme.textFaint}
+          multiline
+        />
+        <Pressable style={styles.primaryBtn} onPress={doImport}>
+          <Text style={styles.primaryBtnText}>Import</Text>
+        </Pressable>
+        {importMsg ? <Text style={styles.importMsg}>{importMsg}</Text> : null}
+      </Card>
+
+      <SectionLabel>Demo data</SectionLabel>
+      <Pressable
+        style={styles.rowBtn}
+        onPress={() =>
+          confirm('Replace everything with the sample road-trip dataset?', async () => {
+            await store.replaceAll(demoSignals());
+            onDataChange();
+          })
+        }
+      >
+        <Text style={styles.rowBtnText}>↺ Reset to sample journey</Text>
+      </Pressable>
+      <Pressable
+        style={styles.rowBtn}
+        onPress={() =>
+          confirm('Delete ALL records permanently?', async () => {
+            await store.replaceAll([]);
+            onDataChange();
+          })
+        }
+      >
+        <Text style={[styles.rowBtnText, { color: theme.bad }]}>🗑 Clear everything</Text>
+      </Pressable>
+
+      <SectionLabel>How LifeCache answers the challenge (SNH-AD-05)</SectionLabel>
+      <Card style={{ marginBottom: 12 }}>
+        {MAPPING.map((m) => (
+          <View key={m.need} style={styles.mapRow}>
+            <Text style={styles.mapCheck}>✓</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.mapNeed}>{m.need}</Text>
+              <Text style={styles.mapHow}>{m.how}</Text>
+            </View>
+          </View>
+        ))}
+      </Card>
+
+      <SectionLabel>Honest limits</SectionLabel>
+      <Card>
+        <Text style={styles.limit}>
+          • Recap and answers are rule-based logic over stored records, not an AI
+          model.{'\n'}
+          • Automatic capture (photo library, GPS trail, usage stats) needs the
+          installed app with Android permissions; this build records what you
+          enter or import.{'\n'}
+          • Everything is stored on this device only. No account, no cloud, no
+          tracking.{'\n'}• Prototype built ahead of the SNH'26 build window
+          (Dec 1–6) for exploration, not as a contest submission.
+        </Text>
+      </Card>
+      <View style={{ height: 40 }} />
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  scroll: { flex: 1 },
+  content: { padding: 16 },
+  title: { color: theme.text, fontSize: 24, fontWeight: '800', marginBottom: 14 },
+  statsRow: { flexDirection: 'row', gap: 8, marginBottom: 18 },
+  statBox: {
+    flex: 1,
+    backgroundColor: theme.card,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: theme.borderSoft,
+    padding: 12,
+    alignItems: 'center',
+  },
+  statValue: { color: theme.text, fontSize: 20, fontWeight: '800' },
+  statLabel: { color: theme.textFaint, fontSize: 10, fontWeight: '700', marginTop: 2, letterSpacing: 1, textTransform: 'uppercase' },
+  hint: { color: theme.textFaint, fontSize: 11, lineHeight: 16, marginBottom: 8, fontFamily: 'monospace' as never },
+  importBox: {
+    backgroundColor: theme.bgSoft,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: theme.border,
+    color: theme.text,
+    padding: 10,
+    minHeight: 90,
+    fontSize: 12,
+    textAlignVertical: 'top',
+    marginBottom: 10,
+    fontFamily: 'monospace' as never,
+  },
+  primaryBtn: {
+    backgroundColor: theme.accent,
+    borderRadius: 12,
+    paddingVertical: 11,
+    alignItems: 'center',
+  },
+  primaryBtnText: { color: '#071018', fontSize: 14, fontWeight: '800' },
+  importMsg: { color: theme.textDim, fontSize: 12, marginTop: 8, lineHeight: 17 },
+  rowBtn: {
+    backgroundColor: theme.card,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: theme.borderSoft,
+    padding: 14,
+    marginBottom: 8,
+  },
+  rowBtnText: { color: theme.text, fontSize: 14, fontWeight: '700' },
+  mapRow: { flexDirection: 'row', gap: 10, paddingVertical: 7 },
+  mapCheck: { color: theme.evidence, fontSize: 14, fontWeight: '900', marginTop: 1 },
+  mapNeed: { color: theme.text, fontSize: 13, fontWeight: '700' },
+  mapHow: { color: theme.textDim, fontSize: 12, lineHeight: 17, marginTop: 2 },
+  limit: { color: theme.textDim, fontSize: 12, lineHeight: 19 },
+});

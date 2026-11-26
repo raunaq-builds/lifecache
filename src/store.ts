@@ -1,0 +1,162 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Signal, SignalType, Source } from './types';
+
+/** Storage adapter so the store is testable outside React Native. */
+export interface StorageAdapter {
+  getItem(k: string): Promise<string | null>;
+  setItem(k: string, v: string): Promise<void>;
+}
+
+export const memoryAdapter = (): StorageAdapter & { data: Map<string, string> } => {
+  const data = new Map<string, string>();
+  return {
+    data,
+    getItem: async (k) => (data.has(k) ? data.get(k)! : null),
+    setItem: async (k, v) => {
+      data.set(k, v);
+    },
+  };
+};
+
+const KEY = 'lifecache.signals.v1';
+const SEED_FLAG = 'lifecache.seeded.v1';
+
+type Listener = () => void;
+
+let seq = 0;
+export const newSignalId = () =>
+  `sig-${Date.now().toString(36)}-${(seq++).toString(36)}-${Math.random()
+    .toString(36)
+    .slice(2, 8)}`;
+
+export interface NewSignal {
+  type: SignalType;
+  timestamp: number;
+  title: string;
+  detail?: string;
+  place?: string;
+  lat?: number;
+  lon?: number;
+  people?: string[];
+  source?: Source;
+  confidence?: number;
+  endTime?: number;
+}
+
+class Store {
+  private signals: Signal[] = [];
+  private listeners = new Set<Listener>();
+  private ready = false;
+  private version = 0;
+  private adapter: StorageAdapter = AsyncStorage;
+
+  setAdapter(a: StorageAdapter) {
+    this.adapter = a;
+  }
+
+  subscribe = (fn: Listener) => {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  };
+
+  getSnapshot = () => this.version;
+
+  get isReady() {
+    return this.ready;
+  }
+
+  get all(): Signal[] {
+    return [...this.signals].sort((a, b) => b.timestamp - a.timestamp);
+  }
+
+  private emit() {
+    this.version++;
+    this.listeners.forEach((fn) => fn());
+  }
+
+  private async persist() {
+    try {
+      await this.adapter.setItem(KEY, JSON.stringify(this.signals));
+    } catch {
+      // storage full or unavailable; app keeps working in-memory
+    }
+  }
+
+  async load(seed: () => Signal[]) {
+    try {
+      const raw = await this.adapter.getItem(KEY);
+      const seeded = await this.adapter.getItem(SEED_FLAG);
+      if (raw) {
+        this.signals = JSON.parse(raw);
+      } else if (!seeded) {
+        this.signals = seed();
+        await this.adapter.setItem(SEED_FLAG, '1');
+        await this.persist();
+      }
+    } catch {
+      this.signals = seed();
+    }
+    this.ready = true;
+    this.emit();
+  }
+
+  /** Test hook: wipe in-memory state between store tests. */
+  resetForTests() {
+    this.signals = [];
+    this.ready = false;
+  }
+
+  async add(input: NewSignal): Promise<Signal> {
+    const now = Date.now();
+    const s: Signal = {
+      id: newSignalId(),
+      source: input.source ?? 'manual',
+      confidence: input.confidence ?? (input.source === 'inferred' ? 0.5 : 0.95),
+      createdAt: now,
+      updatedAt: now,
+      ...input,
+    };
+    this.signals = [...this.signals, s];
+    this.emit();
+    await this.persist();
+    return s;
+  }
+
+  async update(id: string, patch: Partial<Signal>) {
+    this.signals = this.signals.map((s) =>
+      s.id === id ? { ...s, ...patch, id: s.id, updatedAt: Date.now() } : s,
+    );
+    this.emit();
+    await this.persist();
+  }
+
+  async remove(id: string) {
+    this.signals = this.signals.filter((s) => s.id !== id);
+    this.emit();
+    await this.persist();
+  }
+
+  async replaceAll(next: Signal[]) {
+    this.signals = next;
+    this.emit();
+    await this.persist();
+  }
+
+  async importMany(inputs: NewSignal[]): Promise<number> {
+    const now = Date.now();
+    const added = inputs.map((input) => ({
+      id: newSignalId(),
+      source: input.source ?? ('import' as Source),
+      confidence: input.confidence ?? 0.9,
+      createdAt: now,
+      updatedAt: now,
+      ...input,
+    }));
+    this.signals = [...this.signals, ...added];
+    this.emit();
+    await this.persist();
+    return added.length;
+  }
+}
+
+export const store = new Store();
