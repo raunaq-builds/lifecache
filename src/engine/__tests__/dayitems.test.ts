@@ -1,0 +1,80 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildDayItems } from '../dayItems';
+import { inferGaps } from '../inference';
+import { demoSignals } from '../../data/demoSeed';
+import { EventCluster, Signal } from '../../types';
+
+const NOW = Date.now();
+
+const mkCluster = (id: string, start: number, title: string): EventCluster => ({
+  id,
+  title,
+  start,
+  end: start + 60000,
+  signals: [
+    {
+      id: `${id}-s`,
+      type: 'photo',
+      title,
+      timestamp: start,
+      source: 'manual',
+      confidence: 0.95,
+      createdAt: NOW,
+      updatedAt: NOW,
+    },
+  ],
+  typeCounts: { photo: 1 },
+  evidenceCount: 1,
+  inferredCount: 0,
+});
+
+const mkInferred = (id: string, ts: number): Signal => ({
+  id,
+  type: 'app',
+  title: 'Unaccounted time',
+  timestamp: ts,
+  source: 'inferred',
+  confidence: 0.35,
+  createdAt: NOW,
+  updatedAt: NOW,
+});
+
+test('day items interleave evidence and inference chronologically', () => {
+  const t0 = new Date('2026-11-22T08:00:00+05:30').getTime();
+  const clusters = [
+    mkCluster('c1', t0, 'morning'),
+    mkCluster('c2', t0 + 6 * 3600000, 'afternoon'),
+  ];
+  const inferred = [mkInferred('i1', t0 + 3 * 3600000)];
+  const items = buildDayItems(clusters, inferred);
+  assert.deepEqual(
+    items.map((i) => (i.kind === 'cluster' ? i.cluster.id : i.signal.id)),
+    ['c1', 'i1', 'c2'],
+    'inferred window sits between the evidence it fell between, not after all evidence',
+  );
+});
+
+test('inference: windows carry start AND end so the UI can show an interval', () => {
+  const inferred = inferGaps(demoSignals(), NOW);
+  const rest = inferred.find((s) => /rest/i.test(s.title));
+  assert.ok(rest, 'expected rest inference');
+  assert.ok(rest!.endTime, 'rest must have an end time');
+  assert.ok(rest!.endTime! > rest!.timestamp, 'window is a real span');
+  assert.ok(
+    rest!.endTime! - rest!.timestamp > 8 * 3600000,
+    'overnight rest spans most of the night',
+  );
+});
+
+test('inference: overnight rest groups with the evening it began on', () => {
+  const inferred = inferGaps(demoSignals(), NOW);
+  const rest = inferred.find((s) => /rest/i.test(s.title))!;
+  const startD = new Date(rest.timestamp);
+  const endD = new Date(rest.endTime!);
+  assert.ok(
+    startD.getHours() >= 17,
+    `rest starts in the evening, got ${startD.getHours()}`,
+  );
+  assert.notEqual(startD.getDate(), endD.getDate(), 'span crosses midnight');
+});

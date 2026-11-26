@@ -49,9 +49,13 @@ export function inferGaps(evidence: Signal[], now: number): Signal[] {
         ? haversineKm(prevFix, next)
         : 0;
 
+    // Anchor the window at its start and keep its end, so the UI can show
+    // an interval ("9:40 PM - 4:22 AM") instead of a misleading instant,
+    // and overnight rest groups with the evening it began on.
     const base = {
       id: newId(),
-      timestamp: prev.timestamp + gap / 2,
+      timestamp: prev.timestamp,
+      endTime: next.timestamp,
       source: 'inferred' as const,
       people: [],
       createdAt: now,

@@ -30,7 +30,16 @@ export function SignalRow({
       </View>
       <View style={styles.body}>
         <View style={styles.topLine}>
-          <Text style={styles.time}>{fmtTime(signal.timestamp)}</Text>
+          <Text style={styles.time}>
+            {signal.endTime && signal.endTime - signal.timestamp > 60000
+              ? `${fmtTime(signal.timestamp)} – ${fmtTime(signal.endTime)}${
+                  new Date(signal.endTime).getDate() !==
+                  new Date(signal.timestamp).getDate()
+                    ? ' (overnight)'
+                    : ''
+                }`
+              : fmtTime(signal.timestamp)}
+          </Text>
           <SourceBadge inferred={inferred} />
         </View>
         <Text style={styles.title} numberOfLines={compact ? 1 : 2}>

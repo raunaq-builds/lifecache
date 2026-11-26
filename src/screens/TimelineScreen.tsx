@@ -5,6 +5,7 @@ import { theme, radius, typeScale } from '../theme';
 import { clusterSignals } from '../engine/cluster';
 import { detectContradictions, inferGaps } from '../engine/inference';
 import { DAY_MS, dayStart, fmtDateLabel, fmtTime } from '../engine/recap';
+import { buildDayItems } from '../engine/dayItems';
 import { Card } from '../components/ui';
 import { FadeIn } from '../components/motion';
 import { SignalRow } from '../components/SignalRow';
@@ -134,50 +135,55 @@ export function TimelineScreen({
               </Text>
             </View>
 
-            {d.clusters.map((c) => (
-              <View key={c.id} style={styles.clusterWrap}>
-                <View style={styles.rail}>
-                  <View style={styles.railDot} />
-                  <View style={styles.railLine} />
-                </View>
-                <View style={styles.clusterBody}>
-                  <Card>
-                    <View style={styles.clusterHead}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.clusterTime}>
-                          {fmtTime(c.start)}
-                          {c.end - c.start > 60000 ? ` – ${fmtTime(c.end)}` : ''}
+            {buildDayItems(d.clusters, d.inferred).map((item) =>
+              item.kind === 'cluster' ? (
+                <View key={item.cluster.id} style={styles.clusterWrap}>
+                  <View style={styles.rail}>
+                    <View style={styles.railDot} />
+                    <View style={styles.railLine} />
+                  </View>
+                  <View style={styles.clusterBody}>
+                    <Card>
+                      <View style={styles.clusterHead}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.clusterTime}>
+                            {fmtTime(item.cluster.start)}
+                            {item.cluster.end - item.cluster.start > 60000
+                              ? ` – ${fmtTime(item.cluster.end)}`
+                              : ''}
+                          </Text>
+                          <Text style={styles.clusterTitle}>{item.cluster.title}</Text>
+                        </View>
+                        <Text style={styles.clusterCount}>
+                          ×{item.cluster.signals.length}
                         </Text>
-                        <Text style={styles.clusterTitle}>{c.title}</Text>
                       </View>
-                      <Text style={styles.clusterCount}>
-                        ×{c.signals.length}
-                      </Text>
-                    </View>
-                    {c.signals.map((s) => (
-                      <SignalRow
-                        key={s.id}
-                        signal={s}
-                        compact
-                        onPress={() => onSelectSignal(s)}
-                      />
-                    ))}
-                  </Card>
+                      {item.cluster.signals.map((s) => (
+                        <SignalRow
+                          key={s.id}
+                          signal={s}
+                          compact
+                          onPress={() => onSelectSignal(s)}
+                        />
+                      ))}
+                    </Card>
+                  </View>
                 </View>
-              </View>
-            ))}
-
-            {d.inferred.map((s) => (
-              <View key={s.id} style={styles.clusterWrap}>
-                <View style={styles.rail}>
-                  <View style={[styles.railDot, styles.railDotInferred]} />
-                  <View style={styles.railLine} />
+              ) : (
+                <View key={item.signal.id} style={styles.clusterWrap}>
+                  <View style={styles.rail}>
+                    <View style={[styles.railDot, styles.railDotInferred]} />
+                    <View style={styles.railLine} />
+                  </View>
+                  <View style={styles.clusterBody}>
+                    <SignalRow
+                      signal={item.signal}
+                      onPress={() => onSelectSignal(item.signal)}
+                    />
+                  </View>
                 </View>
-                <View style={styles.clusterBody}>
-                  <SignalRow signal={s} onPress={() => onSelectSignal(s)} />
-                </View>
-              </View>
-            ))}
+              ),
+            )}
           </FadeIn>
         ))
       )}
