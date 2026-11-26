@@ -15,12 +15,12 @@ pass(){ echo "PASS: $1" | tee -a "$RES"; }
 fail(){ echo "FAIL: $1" | tee -a "$RES"; }
 
 shot(){
-  adb shell screencap -p "/sdcard/$1" && adb pull "/sdcard/$1" "$OUT/$1" >/dev/null 2>&1 && echo "shot: $1"
+  adb shell screencap -p "/data/local/tmp/$1" && adb pull "/data/local/tmp/$1" "$OUT/$1" >/dev/null 2>&1 && echo "shot: $1"
 }
 
 dump(){
-  adb shell uiautomator dump /sdcard/lc_ui.xml >/dev/null 2>&1
-  adb pull /sdcard/lc_ui.xml "$OUT/ui.xml" >/dev/null 2>&1
+  adb shell uiautomator dump /data/local/tmp/lc_ui.xml >/dev/null 2>&1
+  adb pull /data/local/tmp/lc_ui.xml "$OUT/ui.xml" >/dev/null 2>&1
 }
 
 find_node(){
@@ -112,31 +112,16 @@ if tap "Pick the actual photo"; then
   sleep 6
   shot r04_photo_picker.png
   dump && cp "$OUT/ui.xml" "$OUT/picker_ui.xml"
-  if ! tap "lifecache-seed"; then
-    XY=$(python3 - <<'PYEOF'
-import re
-try:
-    xml = open('evidence/picker_ui.xml', encoding='utf-8', errors='replace').read()
-except OSError:
-    raise SystemExit(0)
-cands = []
-for m in re.finditer(r'<node[^>]*>', xml):
-    tag = m.group(0)
-    if 'ImageView' in tag or 'icon_thumb' in tag or 'Photo taken' in tag:
-        b = re.search(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', tag)
-        if b:
-            x = (int(b.group(1)) + int(b.group(3))) // 2
-            y = (int(b.group(2)) + int(b.group(4))) // 2
-            cands.append((y, x))
-if cands:
-    cands.sort()
-    y, x = cands[0]
-    print(x, y)
-PYEOF
-)
-    if [ -n "${XY:-}" ]; then adb shell input tap $XY; echo "picker grid tap: $XY"; else echo "picker: no grid candidate"; fi
-  fi
+  # The only photo in the picker is the seeded one (screencaps live in
+  # /data/local/tmp, outside MediaStore). Its cell carries a content-desc
+  # like "Photo taken on ..."; the smallest-area match is the cell itself.
+  tap "Photo taken on"
   sleep 5
+fi
+if ! has "lifecase-seed.png" 2>/dev/null && ! has "lifecache-seed.png"; then
+  echo "attach not confirmed; rescuing with BACK"
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
 fi
 shot r05_after_pick.png
 if has "lifecache-seed.png"; then pass "photo attach via picker"; else fail "photo attach via picker"; fi
