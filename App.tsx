@@ -8,8 +8,9 @@ import {
   Platform,
   StatusBar,
   Image,
+  ScrollView,
 } from 'react-native';
-import { playAttachment } from './src/attachments';
+import { playAttachment, openAttachment } from './src/attachments';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { theme } from './src/theme';
@@ -158,9 +159,11 @@ export default function App() {
           onRequestClose={() => setSelected(null)}
         >
           <Pressable style={styles.modalBackdrop} onPress={() => setSelected(null)}>
+            <SafeAreaView edges={['bottom']} style={styles.modalSafe}>
             <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
               {selected ? (
                 <View>
+                <ScrollView style={styles.modalScroll} keyboardShouldPersistTaps="handled">
                   <Text style={styles.modalKicker}>
                     {SIGNAL_META[selected.type].label} · {fmtDateLabel(selected.timestamp)}
                   </Text>
@@ -209,9 +212,20 @@ export default function App() {
                   {selected.attachmentUri &&
                   !selected.attachmentMime?.startsWith('image/') &&
                   !selected.attachmentMime?.startsWith('audio/') ? (
-                    <Text style={styles.modalMeta}>
-                      📎 {selected.attachmentName} (stored on-device)
-                    </Text>
+                    <Pressable
+                      style={styles.modalBtn}
+                      onPress={() =>
+                        openAttachment(
+                          selected.attachmentUri!,
+                          selected.attachmentMime ?? '',
+                        )
+                      }
+                      accessibilityRole="button"
+                    >
+                      <Text style={styles.modalBtnText}>
+                        📎 Open {selected.attachmentName}
+                      </Text>
+                    </Pressable>
                   ) : null}
                   {selected.source !== 'inferred' ? (
                     <Pressable style={styles.modalBtn} onPress={() => openEdit(selected)}>
@@ -223,12 +237,18 @@ export default function App() {
                       change it.
                     </Text>
                   )}
-                  <Pressable style={styles.modalClose} onPress={() => setSelected(null)}>
-                    <Text style={styles.modalCloseText}>Close</Text>
-                  </Pressable>
+                </ScrollView>
+                <Pressable
+                  style={styles.modalClose}
+                  onPress={() => setSelected(null)}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.modalCloseText}>Close</Text>
+                </Pressable>
                 </View>
               ) : null}
             </Pressable>
+            </SafeAreaView>
           </Pressable>
         </Modal>
       </View>
@@ -318,6 +338,8 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     alignItems: 'center',
   },
+  modalSafe: { width: '100%', alignItems: 'center' },
+  modalScroll: { flexGrow: 0 },
   modalCard: {
     backgroundColor: theme.bgSoft,
     borderTopLeftRadius: 24,
@@ -325,8 +347,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.border,
     padding: 18,
+    paddingBottom: 10,
     width: '100%',
     maxWidth: 520,
+    maxHeight: '92%',
   },
   modalKicker: {
     color: theme.accent,
@@ -346,6 +370,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalBtnText: { color: theme.accent, fontSize: 14, fontWeight: '700' },
-  modalClose: { marginTop: 10, paddingVertical: 10, alignItems: 'center' },
+  modalClose: { marginTop: 6, paddingVertical: 12, alignItems: 'center', borderTopWidth: 1, borderTopColor: theme.border },
   modalCloseText: { color: theme.textDim, fontSize: 13, fontWeight: '600' },
 });

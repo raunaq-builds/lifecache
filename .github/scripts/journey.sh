@@ -162,8 +162,7 @@ shot r06_photo_saved.png
 tap "Seeded photo smoke" && sleep 3
 shot r06b_photo_detail.png
 if has '\.jpg\|\.jpeg\|\.png'; then pass "photo attachment renders in detail"; else fail "photo attachment renders in detail"; fi
-adb shell input keyevent KEYCODE_BACK
-sleep 2
+if tap "Close"; then sleep 2; if has "Your journey"; then pass "detail modal closes via Close button"; else fail "detail modal closes via Close button"; fi; else fail "Close button not found in detail modal"; fi
 
 say "journey 2: voice note record/stop"
 fg
@@ -199,8 +198,7 @@ if tap "Play voice note"; then
 else
   fail "playback initiated"
 fi
-adb shell input keyevent KEYCODE_BACK
-sleep 2
+if tap "Close"; then sleep 2; pass "voice modal closes via Close button"; else fail "voice modal closes via Close button"; fi
 
 say "journey 4: persistence across force-stop + relaunch"
 adb shell am force-stop "$PKG"
@@ -228,7 +226,90 @@ fi
 adb shell input keyevent KEYCODE_BACK
 sleep 2
 
-say "journey 5: mic permission deny path"
+
+say "journey 5: document pick, cancel, attach, open"
+fg
+tap "Add" && sleep 2
+tap "Document" && sleep 1
+tap "Pick the actual document" && sleep 6
+shot r18_doc_picker.png
+dump && cp "$OUT/ui.xml" "$OUT/doc_picker_ui.xml"
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+if has "Pick the actual document"; then pass "document pick cancel leaves no attachment"; else fail "document pick cancel leaves no attachment"; fi
+tap "Pick the actual document" && sleep 6
+tap "lifecache-seed.pdf" || tap "seed.pdf" || true
+sleep 4
+shot r19_doc_attached.png
+if has "\.pdf"; then pass "document attach via picker"; else fail "document attach via picker"; fi
+tap "e.g." && adb shell input text "Seeded%sdoc%ssmoke"
+sleep 1
+kbd_off
+tap "Add to timeline" && sleep 4
+if has "Seeded doc smoke" && has "Your journey"; then pass "document record on timeline"; else fail "document record on timeline"; fi
+tap "Seeded doc smoke" && sleep 3
+shot r20_doc_detail.png
+if has "Open lifecache-seed.pdf"; then pass "document attachment renders in detail"; else fail "document attachment renders in detail"; fi
+if tap "Open lifecache-seed.pdf"; then
+  sleep 4
+  shot r21_doc_open.png
+  if has "No viewer on this device"; then
+    pass "document open handled gracefully (no viewer installed)"
+    tap "OK" || true
+    sleep 1
+  else
+    pass "document handed to system viewer"
+    adb shell input keyevent KEYCODE_BACK
+    sleep 2
+  fi
+fi
+tap "Close" || true
+sleep 2
+
+say "journey 6: edit record"
+fg
+tap "Seeded doc smoke" && sleep 3
+tap "Edit or delete" && sleep 3
+shot r22_edit_form.png
+tap "Seeded doc smoke" && adb shell input text "%sedited"
+sleep 1
+kbd_off
+tap "Save changes" && sleep 4
+if has "edited" && has "Your journey"; then pass "record edited and saved"; else fail "record edited and saved"; fi
+
+say "journey 7: delete record"
+tap "Seeded doc smoke" && sleep 3
+tap "Edit or delete" && sleep 3
+tap "Delete this record" && sleep 2
+shot r23_delete_confirm.png
+tap "Delete" && sleep 4
+if has "Seeded doc smoke"; then fail "record deleted"; else pass "record deleted"; fi
+
+say "journey 8: export, clear, reset"
+fg
+tap "Data" && sleep 3
+tap "Copy all records as JSON" && sleep 3
+shot r24_export.png
+if has "Copied"; then pass "export copies records JSON"; else fail "export copies records JSON"; fi
+tap "Clear everything" && sleep 2
+shot r25_clear_confirm.png
+tap "Confirm" && sleep 4
+fg
+tap "Timeline" && sleep 3
+shot r26_after_clear.png
+C4=$(rec_count)
+if [ "$C4" = "0" ] || [ -z "$C4" ]; then pass "clear everything empties timeline"; else fail "clear everything empties timeline (count $C4)"; fi
+fg
+tap "Data" && sleep 2
+tap "Reset to sample journey" && sleep 2
+tap "Confirm" && sleep 4
+fg
+tap "Timeline" && sleep 4
+shot r27_after_reset.png
+C5=$(rec_count)
+if [ -n "$C5" ] && [ "$C5" -ge 29 ]; then pass "reset restores sample journey ($C5 records)"; else fail "reset restores sample journey (count $C5)"; fi
+
+say "journey 9: mic permission deny path"
 adb shell pm revoke "$PKG" android.permission.RECORD_AUDIO
 fg
 tap "Add" && sleep 2

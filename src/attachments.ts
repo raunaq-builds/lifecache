@@ -3,6 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { AudioModule, RecordingPresets, createAudioPlayer, requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import * as FileSystem from 'expo-file-system/legacy';
+import * as IntentLauncher from 'expo-intent-launcher';
 
 export interface Attachment {
   uri: string;
@@ -75,7 +76,7 @@ export async function startVoiceRecording(): Promise<boolean> {
   if (!perm.granted) {
     explain(
       'Microphone access needed',
-      'The mic is used only while you hold a voice note. Nothing is recorded in the background, ever.',
+      'The mic runs only while you record a voice note. Nothing is recorded in the background, ever.',
     );
     return false;
   }
@@ -116,4 +117,30 @@ export async function playAttachment(uri: string, onDone?: () => void): Promise<
     }
   });
   player.play();
+}
+
+/** Open an attached document with whatever viewer the device has. */
+export async function openAttachment(uri: string, mime: string): Promise<boolean> {
+  if (Platform.OS !== 'android') {
+    explain(
+      'Opening needs the Android app',
+      'Attachments open with a device viewer in the installed app.',
+    );
+    return false;
+  }
+  try {
+    const contentUri = await FileSystem.getContentUriAsync(uri);
+    await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
+      data: contentUri,
+      flags: 1, // FLAG_GRANT_READ_URI_PERMISSION
+      type: mime || 'application/octet-stream',
+    });
+    return true;
+  } catch {
+    explain(
+      'No viewer on this device',
+      'Nothing here can open this file type. The file itself is stored safely inside LifeCache and stays on this device.',
+    );
+    return false;
+  }
 }
