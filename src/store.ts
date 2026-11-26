@@ -41,6 +41,9 @@ export interface NewSignal {
   source?: Source;
   confidence?: number;
   endTime?: number;
+  attachmentUri?: string;
+  attachmentName?: string;
+  attachmentMime?: string;
 }
 
 class Store {

@@ -7,7 +7,9 @@ import {
   Modal,
   Platform,
   StatusBar,
+  Image,
 } from 'react-native';
+import { playAttachment } from './src/attachments';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { theme } from './src/theme';
@@ -170,6 +172,34 @@ export default function App() {
                       ? 'The percentage is inference confidence: how strongly the on-device rules support this reconstruction from surrounding evidence. It is a heuristic, not verified fact.'
                       : 'The percentage is source reliability: the weight this record\u2019s source gets (manual entry, imported file, sensor log). It is a heuristic, not verified fact.'}
                   </Text>
+                  {selected.attachmentUri &&
+                  selected.attachmentMime?.startsWith('image/') ? (
+                    <Image
+                      source={{ uri: selected.attachmentUri }}
+                      style={styles.attachmentImage}
+                      resizeMode="cover"
+                      accessibilityLabel={selected.attachmentName ?? 'attached photo'}
+                    />
+                  ) : null}
+                  {selected.attachmentUri &&
+                  selected.attachmentMime?.startsWith('audio/') ? (
+                    <Pressable
+                      style={styles.modalBtn}
+                      onPress={() => playAttachment(selected.attachmentUri!)}
+                      accessibilityRole="button"
+                    >
+                      <Text style={styles.modalBtnText}>
+                        ▶ Play voice note · {selected.attachmentName}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                  {selected.attachmentUri &&
+                  !selected.attachmentMime?.startsWith('image/') &&
+                  !selected.attachmentMime?.startsWith('audio/') ? (
+                    <Text style={styles.modalMeta}>
+                      📎 {selected.attachmentName} (stored on-device)
+                    </Text>
+                  ) : null}
                   {selected.source !== 'inferred' ? (
                     <Pressable style={styles.modalBtn} onPress={() => openEdit(selected)}>
                       <Text style={styles.modalBtnText}>Edit or delete</Text>
@@ -194,6 +224,13 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  attachmentImage: {
+    width: '100%',
+    height: 200,
+    borderRadius: 16,
+    marginTop: 12,
+    backgroundColor: theme.bgSoft,
+  },
   modalNote: {
     color: theme.textFaint,
     fontSize: 11,

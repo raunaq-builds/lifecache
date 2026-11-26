@@ -89,7 +89,7 @@ test('recap: day 1 headline counts events, signals and places', () => {
   assert.ok(recap.clusters.length >= 4, `clusters: ${recap.clusters.length}`);
   assert.ok(recap.evidenceCount >= 10);
   assert.ok(/events/.test(recap.headline));
-  assert.ok(recap.stats.some((s) => s.label === 'Distance covered'));
+  assert.ok(recap.stats.some((s) => s.label.startsWith('Between recorded fixes')));
 });
 
 test('query: "what happened last friday" lands on trip day 1', () => {

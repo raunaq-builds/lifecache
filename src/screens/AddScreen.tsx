@@ -9,10 +9,17 @@ import {
   Alert,
 } from 'react-native';
 import { Signal, SignalType, SIGNAL_META } from '../types';
-import { theme } from '../theme';
+import { theme, radius } from '../theme';
 import { store } from '../store';
 import { Chip, SectionLabel } from '../components/ui';
 import { DAY_MS, dayStart } from '../engine/recap';
+import {
+  Attachment,
+  pickPhoto,
+  pickDocument,
+  startVoiceRecording,
+  stopVoiceRecording,
+} from '../attachments';
 
 const TYPES = Object.keys(SIGNAL_META) as SignalType[];
 
@@ -41,6 +48,55 @@ export function AddScreen({
   );
   const [clock, setClock] = useState(() => fmtClock(editing?.timestamp ?? Date.now()));
   const [error, setError] = useState('');
+  const [attachment, setAttachment] = useState<Attachment | null>(() =>
+    editing?.attachmentUri
+      ? {
+          uri: editing.attachmentUri,
+          name: editing.attachmentName ?? 'attachment',
+          mime: editing.attachmentMime ?? '',
+        }
+      : null,
+  );
+  const [recording, setRecording] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const changeType = (t: SignalType) => {
+    setType(t);
+    // A photo picked for a photo record does not belong on a voice note.
+    setAttachment(null);
+  };
+
+  const attach = async () => {
+    setBusy(true);
+    try {
+      if (type === 'photo' || type === 'screenshot') {
+        const a = await pickPhoto();
+        if (a) setAttachment(a);
+      } else if (type === 'document') {
+        const a = await pickDocument();
+        if (a) setAttachment(a);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleRecording = async () => {
+    setBusy(true);
+    try {
+      if (recording) {
+        const a = await stopVoiceRecording();
+        setRecording(false);
+        if (a) setAttachment(a);
+        else setError('Nothing was captured. Try the recording again.');
+      } else {
+        const ok = await startVoiceRecording();
+        setRecording(ok);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const dayLabel = useMemo(() => {
     if (dayOffset === 0) return 'Today';
@@ -65,6 +121,9 @@ export function AddScreen({
       place: place.trim() || undefined,
       people: people.split(',').map((p) => p.trim()).filter(Boolean),
       timestamp: ts,
+      attachmentUri: attachment?.uri,
+      attachmentName: attachment?.name,
+      attachmentMime: attachment?.mime,
     };
     if (editing) {
       await store.update(editing.id, patch);
@@ -110,10 +169,56 @@ export function AddScreen({
             label={`${SIGNAL_META[t].icon} ${SIGNAL_META[t].label}`}
             active={type === t}
             color={SIGNAL_META[t].color}
-            onPress={() => setType(t)}
+            onPress={() => changeType(t)}
           />
         ))}
       </View>
+
+      {type === 'photo' || type === 'screenshot' || type === 'document' ? (
+        <Pressable
+          style={styles.attachBtn}
+          onPress={attach}
+          disabled={busy}
+          accessibilityRole="button"
+        >
+          <Text style={styles.attachBtnText}>
+            {attachment
+              ? `\u2705 ${attachment.name}`
+              : type === 'document'
+                ? '📎 Pick the actual document'
+                : '🖼 Pick the actual photo'}
+          </Text>
+          {attachment ? (
+            <Text style={styles.attachHint}>Saved privately on this device. Tap to replace.</Text>
+          ) : (
+            <Text style={styles.attachHint}>Only the file you choose is read. Nothing is scanned.</Text>
+          )}
+        </Pressable>
+      ) : null}
+
+      {type === 'voice' ? (
+        <Pressable
+          style={[styles.attachBtn, recording && styles.attachBtnLive]}
+          onPress={toggleRecording}
+          disabled={busy}
+          accessibilityRole="button"
+        >
+          <Text style={styles.attachBtnText}>
+            {recording
+              ? '⏺ Recording\u2026 tap to stop'
+              : attachment
+                ? `\u2705 ${attachment.name}`
+                : '🎙 Record the voice note'}
+          </Text>
+          <Text style={styles.attachHint}>
+            {recording
+              ? 'Speak naturally. The mic turns off when you stop.'
+              : attachment
+                ? 'Saved privately on this device. Tap to re-record.'
+                : 'The mic runs only while you record. No background listening.'}
+          </Text>
+        </Pressable>
+      ) : null}
 
       <SectionLabel>What happened</SectionLabel>
       <TextInput
@@ -191,6 +296,22 @@ export function AddScreen({
 }
 
 const styles = StyleSheet.create({
+  attachBtn: {
+    backgroundColor: theme.cardSoft,
+    borderRadius: radius.md,
+    padding: 14,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: theme.border,
+    borderStyle: 'dashed',
+  },
+  attachBtnLive: {
+    borderColor: theme.bad,
+    borderStyle: 'solid',
+    backgroundColor: theme.badSoft,
+  },
+  attachBtnText: { color: theme.text, fontSize: 14, fontWeight: '600' },
+  attachHint: { color: theme.textDim, fontSize: 12, marginTop: 4, lineHeight: 17 },
   scroll: { flex: 1 },
   content: { padding: 16 },
   title: { color: theme.text, fontSize: 24, fontWeight: '800' },

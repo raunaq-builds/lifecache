@@ -111,7 +111,11 @@ export function buildDayRecap(dayTs: number, all: Signal[], now: number): DayRec
     { label: 'Events', value: String(clusters.length) },
     { label: 'Inferred gaps', value: String(inferred.length) },
   ];
-  if (km > 0.5) stats.push({ label: 'Distance covered', value: `${km.toFixed(0)} km` });
+  if (km > 0.5)
+    stats.push({
+      label: 'Between recorded fixes (straight-line)',
+      value: `${km.toFixed(0)} km`,
+    });
   if (places.length) stats.push({ label: 'Places', value: places.slice(0, 3).join(', ') + (places.length > 3 ? ` +${places.length - 3}` : '') });
 
   return {

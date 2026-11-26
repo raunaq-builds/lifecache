@@ -23,6 +23,10 @@ export interface Signal {
   lat?: number;
   lon?: number;
   people?: string[];
+  /** Picked/recorded media stored in the app's private documents dir. */
+  attachmentUri?: string;
+  attachmentName?: string;
+  attachmentMime?: string;
   /** manual/sensor/import = direct evidence. inferred = system-generated. */
   source: Source;
   /** 0..1. Evidence captured from a real source is 0.9-1.0. Inferences are lower. */

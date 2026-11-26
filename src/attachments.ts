@@ -1,0 +1,116 @@
+import { Platform, Alert } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
+import { Audio } from 'expo-av';
+import * as FileSystem from 'expo-file-system/legacy';
+
+export interface Attachment {
+  uri: string;
+  name: string;
+  mime: string;
+}
+
+const DIR = `${FileSystem.documentDirectory}attachments/`;
+
+async function ensureDir() {
+  const info = await FileSystem.getInfoAsync(DIR);
+  if (!info.exists) await FileSystem.makeDirectoryAsync(DIR, { intermediates: true });
+}
+
+/** Copy a temp picker/recording file into the app's private storage so it survives. */
+async function keepFile(tempUri: string, name: string, mime: string): Promise<Attachment> {
+  await ensureDir();
+  const safe = `${Date.now()}-${name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-60)}`;
+  const dest = DIR + safe;
+  await FileSystem.copyAsync({ from: tempUri, to: dest });
+  return { uri: dest, name, mime };
+}
+
+function explain(title: string, body: string) {
+  Alert.alert(title, body);
+}
+
+/** User-selected photo from the library. Permission is requested in context. */
+export async function pickPhoto(): Promise<Attachment | null> {
+  const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+  if (!perm.granted) {
+    explain(
+      'Photo access needed',
+      'LifeCache only reads the photo you pick. Nothing is scanned or uploaded. You can also skip this and keep a text record.',
+    );
+    return null;
+  }
+  const res = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ['images'],
+    quality: 0.85,
+  });
+  if (res.canceled || !res.assets?.length) return null;
+  const a = res.assets[0];
+  const name = a.fileName ?? `photo-${Date.now()}.jpg`;
+  return keepFile(a.uri, name, a.mimeType ?? 'image/jpeg');
+}
+
+/** User-selected document (PDF, bill, ticket...). */
+export async function pickDocument(): Promise<Attachment | null> {
+  const res = await DocumentPicker.getDocumentAsync({
+    copyToCacheDirectory: true,
+    multiple: false,
+  });
+  if (res.canceled || !res.assets?.length) return null;
+  const a = res.assets[0];
+  return keepFile(a.uri, a.name ?? `document-${Date.now()}`, a.mimeType ?? 'application/octet-stream');
+}
+
+let activeRecording: Audio.Recording | null = null;
+
+export async function startVoiceRecording(): Promise<boolean> {
+  if (Platform.OS === 'web') {
+    explain(
+      'Recording needs the Android app',
+      'Voice capture uses the microphone, which this browser preview does not have. It works in the installed app.',
+    );
+    return false;
+  }
+  const perm = await Audio.requestPermissionsAsync();
+  if (!perm.granted) {
+    explain(
+      'Microphone access needed',
+      'The mic is used only while you hold a voice note. Nothing is recorded in the background, ever.',
+    );
+    return false;
+  }
+  await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
+  const rec = new Audio.Recording();
+  await rec.prepareToRecordAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
+  await rec.startAsync();
+  activeRecording = rec;
+  return true;
+}
+
+export async function stopVoiceRecording(): Promise<Attachment | null> {
+  const rec = activeRecording;
+  activeRecording = null;
+  if (!rec) return null;
+  try {
+    await rec.stopAndUnloadAsync();
+    const uri = rec.getURI();
+    if (!uri) return null;
+    await Audio.setAudioModeAsync({ allowsRecordingIOS: false });
+    return keepFile(uri, `voice-${Date.now()}.m4a`, 'audio/m4a');
+  } catch {
+    return null;
+  }
+}
+
+export function isRecording(): boolean {
+  return activeRecording != null;
+}
+
+/** Play an attached voice note. */
+export async function playAttachment(uri: string): Promise<void> {
+  const { sound } = await Audio.Sound.createAsync({ uri });
+  await sound.playAsync();
+  sound.setOnPlaybackStatusUpdate((st) => {
+    if (st.isLoaded && st.didJustFinish) sound.unloadAsync();
+  });
+}

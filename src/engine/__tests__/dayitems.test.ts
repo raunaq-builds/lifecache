@@ -91,3 +91,41 @@ test('recap lines sort by real time, not alphabetically (9 AM before 10 AM)', as
   const i11 = recap.lines.findIndex((l) => l.startsWith('11:00 AM'));
   assert.ok(i9 !== -1 && i11 !== -1 && i9 < i11, `chronological, not string order: ${recap.lines.join(' | ')}`);
 });
+
+test('recap distance: straight-line math validated against known coordinates', async () => {
+  const { buildDayRecap } = await import('../recap');
+  const day = new Date('2026-11-24T00:00:00+05:30').getTime();
+  const delhi = { lat: 28.6315, lon: 77.2167 };
+  const dehradun = { lat: 30.3165, lon: 78.0322 };
+  const sigs: Signal[] = [
+    { id: 'a', type: 'location', title: 'Delhi', ...delhi, timestamp: day + 8 * 3600000, source: 'manual', confidence: 0.95, createdAt: NOW, updatedAt: NOW },
+    { id: 'b', type: 'location', title: 'Dehradun', ...dehradun, timestamp: day + 15 * 3600000, source: 'manual', confidence: 0.95, createdAt: NOW, updatedAt: NOW },
+  ];
+  const recap = buildDayRecap(day, sigs, NOW);
+  const dist = recap.stats.find((s) => s.label.startsWith('Between recorded fixes'));
+  assert.ok(dist, 'distance stat present and labeled straight-line');
+  const km = parseFloat(dist!.value);
+  assert.ok(km > 150 && km < 230, `Delhi-Dehradun straight line ~200 km, got ${km}`);
+  const labelOk = /straight-line/i.test(dist!.label);
+  assert.ok(labelOk, 'label must not imply road distance');
+});
+
+test('store: attachment metadata persists across a simulated restart', async () => {
+  const { store, memoryAdapter } = await import('../../store');
+  const adapter = memoryAdapter();
+  store.setAdapter(adapter);
+  store.resetForTests();
+  await store.load(() => []);
+  await store.add({
+    type: 'voice',
+    timestamp: Date.now(),
+    title: 'Voice note',
+    attachmentUri: 'file:///data/attachments/voice-1.m4a',
+    attachmentName: 'voice-1.m4a',
+    attachmentMime: 'audio/m4a',
+  });
+  store.resetForTests();
+  await store.load(() => []);
+  assert.equal(store.all[0].attachmentUri, 'file:///data/attachments/voice-1.m4a');
+  assert.equal(store.all[0].attachmentMime, 'audio/m4a');
+});

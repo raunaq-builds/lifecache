@@ -15,6 +15,7 @@ import { demoSignals } from '../data/demoSeed';
 import { Card, SectionLabel, Badge } from '../components/ui';
 import { daysWithSignals } from '../engine/recap';
 import { parseImport, IMPORT_MAX_RECORDS } from '../engine/importer';
+import * as Clipboard from 'expo-clipboard';
 
 const MAPPING: { need: string; how: string }[] = [
   { need: 'Multimodal data ingestion', how: '8 signal types: photos, screenshots, voice notes, location, calendar, messages, documents, app activity. Manual entry + JSON import.' },
@@ -36,7 +37,7 @@ export function SettingsScreen({
   const [importText, setImportText] = useState('');
   const [importMsg, setImportMsg] = useState('');
   const days = useMemo(() => daysWithSignals(signals).length, [signals]);
-  const inferred = signals.filter((s) => s.source === 'inferred').length;
+  const types = new Set(signals.map((s) => s.type)).size;
 
   const confirm = (msg: string, action: () => Promise<void>) => {
     if (typeof window !== 'undefined' && window.confirm) {
@@ -47,6 +48,15 @@ export function SettingsScreen({
         { text: 'Confirm', style: 'destructive', onPress: () => action() },
       ]);
     }
+  };
+
+  const [exportMsg, setExportMsg] = useState('');
+  const doExport = async () => {
+    const json = JSON.stringify(store.all, null, 2);
+    await Clipboard.setStringAsync(json);
+    setExportMsg(
+      `Copied ${store.all.length} record${store.all.length === 1 ? '' : 's'} (${Math.round(json.length / 1024)} KB) to the clipboard.`,
+    );
   };
 
   const doImport = async () => {
@@ -81,8 +91,8 @@ export function SettingsScreen({
           <Text style={styles.statLabel}>days</Text>
         </View>
         <View style={styles.statBox}>
-          <Text style={styles.statValue}>{inferred}</Text>
-          <Text style={styles.statLabel}>inferred</Text>
+          <Text style={styles.statValue}>{types}</Text>
+          <Text style={styles.statLabel}>signal types</Text>
         </View>
       </View>
 
@@ -104,6 +114,18 @@ export function SettingsScreen({
           <Text style={styles.primaryBtnText}>Import</Text>
         </Pressable>
         {importMsg ? <Text style={styles.importMsg}>{importMsg}</Text> : null}
+      </Card>
+
+      <SectionLabel>Export records</SectionLabel>
+      <Card style={{ marginBottom: 8 }}>
+        <Text style={styles.hint}>
+          Copies every stored record as JSON to your clipboard. Your data, yours
+          to keep or move.
+        </Text>
+        <Pressable style={styles.primaryBtn} onPress={doExport}>
+          <Text style={styles.primaryBtnText}>Copy all records as JSON</Text>
+        </Pressable>
+        {exportMsg ? <Text style={styles.importMsg}>{exportMsg}</Text> : null}
       </Card>
 
       <SectionLabel>Demo data</SectionLabel>
@@ -148,9 +170,9 @@ export function SettingsScreen({
         <Text style={styles.limit}>
           • Recap and answers are rule-based logic over stored records, not an AI
           model.{'\n'}
-          • Automatic capture (photo library, GPS trail, usage stats) needs the
-          installed app with Android permissions; this build records what you
-          enter or import.{'\n'}
+          • No automatic background capture in this build: it records what you
+          enter, import, or explicitly pick (photo, document, voice note). The
+          mic and photo library are touched only when you tap the button.{'\n'}
           • Everything is stored on this device only. No account, no cloud, no
           tracking.{'\n'}• Prototype built ahead of the SNH'26 build window
           (Dec 1–6) for exploration, not as a contest submission.
