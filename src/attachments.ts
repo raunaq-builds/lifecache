@@ -1,7 +1,7 @@
 import { Platform, Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
-import { Audio } from 'expo-av';
+import { AudioModule, RecordingPresets, createAudioPlayer, requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import * as FileSystem from 'expo-file-system/legacy';
 
 export interface Attachment {
@@ -61,7 +61,7 @@ export async function pickDocument(): Promise<Attachment | null> {
   return keepFile(a.uri, a.name ?? `document-${Date.now()}`, a.mimeType ?? 'application/octet-stream');
 }
 
-let activeRecording: Audio.Recording | null = null;
+let activeRecording: InstanceType<typeof AudioModule.AudioRecorder> | null = null;
 
 export async function startVoiceRecording(): Promise<boolean> {
   if (Platform.OS === 'web') {
@@ -71,7 +71,7 @@ export async function startVoiceRecording(): Promise<boolean> {
     );
     return false;
   }
-  const perm = await Audio.requestPermissionsAsync();
+  const perm = await requestRecordingPermissionsAsync();
   if (!perm.granted) {
     explain(
       'Microphone access needed',
@@ -79,10 +79,10 @@ export async function startVoiceRecording(): Promise<boolean> {
     );
     return false;
   }
-  await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
-  const rec = new Audio.Recording();
-  await rec.prepareToRecordAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
-  await rec.startAsync();
+  await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+  const rec = new AudioModule.AudioRecorder(RecordingPresets.HIGH_QUALITY);
+  await rec.prepareToRecordAsync();
+  rec.record();
   activeRecording = rec;
   return true;
 }
@@ -92,10 +92,10 @@ export async function stopVoiceRecording(): Promise<Attachment | null> {
   activeRecording = null;
   if (!rec) return null;
   try {
-    await rec.stopAndUnloadAsync();
-    const uri = rec.getURI();
+    await rec.stop();
+    const uri = rec.uri;
     if (!uri) return null;
-    await Audio.setAudioModeAsync({ allowsRecordingIOS: false });
+    await setAudioModeAsync({ allowsRecording: false });
     return keepFile(uri, `voice-${Date.now()}.m4a`, 'audio/m4a');
   } catch {
     return null;
@@ -108,9 +108,9 @@ export function isRecording(): boolean {
 
 /** Play an attached voice note. */
 export async function playAttachment(uri: string): Promise<void> {
-  const { sound } = await Audio.Sound.createAsync({ uri });
-  await sound.playAsync();
-  sound.setOnPlaybackStatusUpdate((st) => {
-    if (st.isLoaded && st.didJustFinish) sound.unloadAsync();
+  const player = createAudioPlayer({ uri });
+  player.addListener('playbackStatusUpdate', (st: { didJustFinish?: boolean }) => {
+    if (st.didJustFinish) player.release();
   });
+  player.play();
 }

@@ -54,7 +54,9 @@ jobs:
             set -x
             adb install -r app.apk
             PKG="${{ inputs.package }}"
-            adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
+            ACT=$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "$PKG" | tail -n 1 | tr -d '\r')
+            echo "Launcher activity: $ACT"
+            adb shell am start -n "$ACT"
             sleep 20
             adb shell screencap -p /sdcard/01_launch.png
             for x in 216 432 648 864 108; do
