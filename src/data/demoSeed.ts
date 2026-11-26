@@ -68,6 +68,7 @@ export function demoSignals(): Signal[] {
     lat: s.lat,
     lon: s.lon,
     people: s.people,
+    tz: 'Asia/Calcutta',
     source: s.source ?? 'import',
     confidence: s.confidence ?? 0.92,
     createdAt: now,

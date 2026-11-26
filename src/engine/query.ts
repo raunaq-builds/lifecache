@@ -1,5 +1,6 @@
 import { Signal } from '../types';
-import { DAY_MS, buildDayRecap, dayStart, fmtDateLabel } from './recap';
+import { buildDayRecap, DAY_MS, dayStart } from './recap';
+import { fmtDateLabelZ, deviceZone } from './tz';
 
 export interface ParsedQuery {
   raw: string;
@@ -114,7 +115,7 @@ export function answerQuery(raw: string, all: Signal[], now: number): QueryAnswe
   matched = [...matched].sort((a, b) => a.timestamp - b.timestamp);
 
   const dateLabel =
-    q.dayFrom != null ? fmtDateLabel(q.dayFrom, now) : 'All recorded time';
+    q.dayFrom != null ? fmtDateLabelZ(q.dayFrom, now, deviceZone()) : 'All recorded time';
 
   if (!matched.length) {
     return {

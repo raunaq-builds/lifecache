@@ -12,7 +12,8 @@ import { Signal, SignalType, SIGNAL_META } from '../types';
 import { theme, radius } from '../theme';
 import { store } from '../store';
 import { Chip, SectionLabel } from '../components/ui';
-import { DAY_MS, dayStart } from '../engine/recap';
+import { DAY_MS } from '../engine/tz';
+import { dayStartInZone, deviceZone, partsInZone, zoneOf } from '../engine/tz';
 import {
   Attachment,
   pickPhoto,
@@ -23,12 +24,9 @@ import {
 
 const TYPES = Object.keys(SIGNAL_META) as SignalType[];
 
-function fmtClock(ts: number): string {
-  const d = new Date(ts);
-  return `${d.getHours().toString().padStart(2, '0')}:${d
-    .getMinutes()
-    .toString()
-    .padStart(2, '0')}`;
+function fmtClock(ts: number, tz: string): string {
+  const p = partsInZone(ts, tz);
+  return `${p.hour.toString().padStart(2, '0')}:${p.minute.toString().padStart(2, '0')}`;
 }
 
 export function AddScreen({
@@ -44,9 +42,17 @@ export function AddScreen({
   const [place, setPlace] = useState(editing?.place ?? '');
   const [people, setPeople] = useState((editing?.people ?? []).join(', '));
   const [dayOffset, setDayOffset] = useState(() =>
-    editing ? Math.round((dayStart(Date.now()) - dayStart(editing.timestamp)) / DAY_MS) : 0,
+    editing
+      ? Math.round(
+          (dayStartInZone(Date.now(), deviceZone()) -
+            dayStartInZone(editing.timestamp, zoneOf(editing))) /
+            DAY_MS,
+        )
+      : 0,
   );
-  const [clock, setClock] = useState(() => fmtClock(editing?.timestamp ?? Date.now()));
+  const [clock, setClock] = useState(() =>
+    fmtClock(editing?.timestamp ?? Date.now(), editing ? zoneOf(editing) : deviceZone()),
+  );
   const [error, setError] = useState('');
   const [attachment, setAttachment] = useState<Attachment | null>(() =>
     editing?.attachmentUri
@@ -109,7 +115,8 @@ export function AddScreen({
     if (!title.trim()) return setError('A title is needed — what was this moment?');
     if (!m) return setError('Time must be HH:MM, like 09:40 or 18:05.');
     const [hh, mm] = [parseInt(m[1], 10), parseInt(m[2], 10)];
-    const base = dayStart(Date.now()) - dayOffset * DAY_MS;
+    const zone = deviceZone();
+    const base = dayStartInZone(Date.now(), zone) - dayOffset * DAY_MS;
     const ts = base + (hh * 60 + mm) * 60000;
     if (ts > Date.now() + 60000) return setError('That time is in the future. LifeCache records what happened.');
     setError('');
@@ -121,6 +128,7 @@ export function AddScreen({
       place: place.trim() || undefined,
       people: people.split(',').map((p) => p.trim()).filter(Boolean),
       timestamp: ts,
+      tz: zone,
       attachmentUri: attachment?.uri,
       attachmentName: attachment?.name,
       attachmentMime: attachment?.mime,
@@ -259,7 +267,9 @@ export function AddScreen({
         <View style={styles.dayBox}>
           <Text style={styles.dayText}>{dayLabel}</Text>
           <Text style={styles.dayDate}>
-            {new Date(dayStart(Date.now()) - dayOffset * DAY_MS).toLocaleDateString('en-IN', {
+            {new Date(
+              dayStartInZone(Date.now(), deviceZone()) - dayOffset * DAY_MS,
+            ).toLocaleDateString('en-IN', {
               weekday: 'short', day: 'numeric', month: 'short',
             })}
           </Text>

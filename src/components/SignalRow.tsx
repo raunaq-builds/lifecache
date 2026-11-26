@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { Signal, SIGNAL_META } from '../types';
 import { theme } from '../theme';
-import { fmtTime } from '../engine/recap';
+import { deviceZone, fmtTimeZ, zoneOf, zoneShort, dayKeyInZone } from '../engine/tz';
 import { SourceBadge, ConfidenceBar } from './ui';
 
 export function SignalRow({
@@ -31,14 +31,20 @@ export function SignalRow({
       <View style={styles.body}>
         <View style={styles.topLine}>
           <Text style={styles.time}>
-            {signal.endTime && signal.endTime - signal.timestamp > 60000
-              ? `${fmtTime(signal.timestamp)} – ${fmtTime(signal.endTime)}${
-                  new Date(signal.endTime).getDate() !==
-                  new Date(signal.timestamp).getDate()
-                    ? ' (overnight)'
-                    : ''
-                }`
-              : fmtTime(signal.timestamp)}
+            {(() => {
+              const z = zoneOf(signal);
+              const base =
+                signal.endTime && signal.endTime - signal.timestamp > 60000
+                  ? `${fmtTimeZ(signal.timestamp, z)} – ${fmtTimeZ(signal.endTime, z)}${
+                      dayKeyInZone(signal.endTime, z) !== dayKeyInZone(signal.timestamp, z)
+                        ? ' (overnight)'
+                        : ''
+                    }`
+                  : fmtTimeZ(signal.timestamp, z);
+              return signal.tz && signal.tz !== deviceZone()
+                ? `${base} ${zoneShort(signal.timestamp, z)}`
+                : base;
+            })()}
           </Text>
           <SourceBadge inferred={inferred} />
         </View>

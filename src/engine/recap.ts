@@ -1,4 +1,5 @@
 import { EventCluster, Signal } from '../types';
+import { dayKeyInZone, dayStartInZone, deviceZone, fmtTimeZ, zoneOf } from './tz';
 import { clusterSignals, haversineKm } from './cluster';
 import { inferGaps } from './inference';
 
@@ -35,6 +36,8 @@ export function fmtDateLabel(ts: number, now = Date.now()): string {
 
 export interface DayRecap {
   date: number;
+  /** Zone this recap's wall times are rendered in. */
+  tz: string;
   headline: string;
   lines: string[];
   stats: { label: string; value: string }[];
@@ -60,16 +63,17 @@ function distTravelledKm(signals: Signal[]): number {
  * Rule-based day recap. Deterministic: no model, no network.
  * Every line is built from actual stored records.
  */
-export function buildDayRecap(dayTs: number, all: Signal[], now: number): DayRecap {
-  const start = dayStart(dayTs);
-  const end = start + DAY_MS;
+export function buildDayRecap(dayTs: number, all: Signal[], now: number, tz?: string): DayRecap {
+  const zone =
+    tz ?? all.find((s) => s.source !== 'inferred')?.tz ?? deviceZone();
+  const key = dayKeyInZone(dayTs, zone);
   const evidence = all.filter(
-    (s) => s.source !== 'inferred' && s.timestamp >= start && s.timestamp < end,
+    (s) => s.source !== 'inferred' && dayKeyInZone(s.timestamp, zone) === key,
   );
   const inferred = inferGaps(
     all.filter((s) => s.source !== 'inferred'),
     now,
-  ).filter((s) => s.timestamp >= start && s.timestamp < end);
+  ).filter((s) => dayKeyInZone(s.timestamp, zone) === key);
   const clusters = clusterSignals(evidence);
   const places = [...new Set(evidence.map((s) => s.place).filter(Boolean))] as string[];
   const km = distTravelledKm(evidence);
@@ -81,8 +85,8 @@ export function buildDayRecap(dayTs: number, all: Signal[], now: number): DayRec
   const timed: { ts: number; rank: number; text: string }[] = clusters.map((c) => {
     const span =
       c.end - c.start > 60000
-        ? `${fmtTime(c.start)} – ${fmtTime(c.end)}`
-        : fmtTime(c.start);
+        ? `${fmtTimeZ(c.start, zone)} – ${fmtTimeZ(c.end, zone)}`
+        : fmtTimeZ(c.start, zone);
     return {
       ts: c.start,
       rank: 0,
@@ -91,8 +95,8 @@ export function buildDayRecap(dayTs: number, all: Signal[], now: number): DayRec
   });
   for (const inf of inferred) {
     const span = inf.endTime
-      ? `${fmtTime(inf.timestamp)} – ${fmtTime(inf.endTime)}`
-      : fmtTime(inf.timestamp);
+      ? `${fmtTimeZ(inf.timestamp, zone)} – ${fmtTimeZ(inf.endTime, zone)}`
+      : fmtTimeZ(inf.timestamp, zone);
     timed.push({ ts: inf.timestamp, rank: 1, text: `${span} · ${inf.title} (inferred)` });
   }
   const lines = timed
@@ -119,7 +123,8 @@ export function buildDayRecap(dayTs: number, all: Signal[], now: number): DayRec
   if (places.length) stats.push({ label: 'Places', value: places.slice(0, 3).join(', ') + (places.length > 3 ? ` +${places.length - 3}` : '') });
 
   return {
-    date: start,
+    date: dayStartInZone(dayTs, zone),
+    tz: zone,
     headline,
     lines,
     stats,
@@ -131,8 +136,19 @@ export function buildDayRecap(dayTs: number, all: Signal[], now: number): DayRec
 }
 
 /** All distinct days that hold at least one signal, newest first. */
-export function daysWithSignals(all: Signal[]): number[] {
-  const set = new Map<number, true>();
-  for (const s of all) set.set(dayStart(s.timestamp), true);
-  return [...set.keys()].sort((a, b) => b - a);
+export interface DayRef {
+  /** Epoch ms of local midnight for this day in its zone. */
+  anchor: number;
+  tz: string;
+}
+
+/** Days that hold records, grouped in each record's own zone. */
+export function daysWithSignals(all: Signal[]): DayRef[] {
+  const set = new Map<string, DayRef>();
+  for (const s of all) {
+    const tz = zoneOf(s);
+    const key = `${tz}|${dayKeyInZone(s.timestamp, tz)}`;
+    if (!set.has(key)) set.set(key, { anchor: dayStartInZone(s.timestamp, tz), tz });
+  }
+  return [...set.values()].sort((a, b) => b.anchor - a.anchor);
 }

@@ -2,19 +2,14 @@ import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { Signal } from '../types';
 import { theme } from '../theme';
-import { buildDayRecap, daysWithSignals, dayStart, fmtDateLabel, DAY_MS } from '../engine/recap';
+import { buildDayRecap, daysWithSignals, DayRef } from '../engine/recap';
+import { dayStartInZone, deviceZone, fmtDateLabelZ, zoneShort } from '../engine/tz';
 import { Card, Chip, SectionLabel, Badge } from '../components/ui';
 import { SignalRow } from '../components/SignalRow';
 
-function chipLabel(d: number, now: number): string {
-  const today = dayStart(now);
-  if (d === today) return 'Today';
-  if (d === today - DAY_MS) return 'Yesterday';
-  return new Date(d).toLocaleDateString('en-IN', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-  });
+function chipLabel(d: DayRef, now: number): string {
+  const label = fmtDateLabelZ(d.anchor, now, d.tz);
+  return d.tz !== deviceZone() ? `${label} ${zoneShort(d.anchor, d.tz)}` : label;
 }
 
 export function RecapScreen({
@@ -27,13 +22,15 @@ export function RecapScreen({
   const now = Date.now();
   const days = useMemo(() => {
     const list = daysWithSignals(signals);
-    const today = dayStart(now);
-    return list.includes(today) ? list : [today, ...list];
+    const todayAnchor = dayStartInZone(now, deviceZone());
+    return list.some((d) => d.anchor === todayAnchor)
+      ? list
+      : [{ anchor: todayAnchor, tz: deviceZone() }, ...list];
   }, [signals, now]);
-  const [selected, setSelected] = useState<number | null>(null);
+  const [selected, setSelected] = useState<DayRef | null>(null);
   // Default to the most recent day that actually holds records.
-  const day = selected ?? daysWithSignals(signals)[0] ?? dayStart(now);
-  const recap = useMemo(() => buildDayRecap(day, signals, now), [day, signals, now]);
+  const day = selected ?? daysWithSignals(signals)[0] ?? { anchor: dayStartInZone(now, deviceZone()), tz: deviceZone() };
+  const recap = useMemo(() => buildDayRecap(day.anchor, signals, now, day.tz), [day, signals, now]);
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
@@ -41,16 +38,16 @@ export function RecapScreen({
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips}>
         {days.map((d) => (
           <Chip
-            key={d}
+            key={`${d.tz}|${d.anchor}`}
             label={chipLabel(d, now)}
-            active={d === day}
+            active={d.anchor === day.anchor && d.tz === day.tz}
             onPress={() => setSelected(d)}
           />
         ))}
       </ScrollView>
 
       <View style={styles.heroCard}>
-        <Text style={styles.heroDate}>{fmtDateLabel(day, now)}</Text>
+        <Text style={styles.heroDate}>{fmtDateLabelZ(day.anchor, now, day.tz)}</Text>
         <Text style={styles.heroHeadline}>{recap.headline}</Text>
         <View style={styles.badgeRow}>
           <Badge label={`${recap.evidenceCount} EVIDENCE`} color={theme.evidence} filled />

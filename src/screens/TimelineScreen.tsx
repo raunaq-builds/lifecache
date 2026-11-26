@@ -5,7 +5,7 @@ import { Signal, EventCluster } from '../types';
 import { theme, radius, typeScale } from '../theme';
 import { clusterSignals } from '../engine/cluster';
 import { detectContradictions, inferGaps } from '../engine/inference';
-import { DAY_MS, dayStart, fmtDateLabel, fmtTime } from '../engine/recap';
+import { dayKeyInZone, dayStartInZone, deviceZone, fmtDateLabelZ, fmtTimeZ, greetingFor, zoneOf, zoneShort } from '../engine/tz';
 import { buildDayItems } from '../engine/dayItems';
 import { Card } from '../components/ui';
 import { FadeIn } from '../components/motion';
@@ -14,18 +14,12 @@ import { DEMO_NOTE } from '../data/demoSeed';
 
 interface DayView {
   day: number;
+  tz: string;
   clusters: EventCluster[];
   inferred: Signal[];
 }
 
-function greeting(now: number): string {
-  const h = new Date(now).getHours();
-  if (h < 5) return 'Up late';
-  if (h < 12) return 'Good morning';
-  if (h < 17) return 'Good afternoon';
-  if (h < 21) return 'Good evening';
-  return 'Winding down';
-}
+
 
 export function TimelineScreen({
   signals,
@@ -54,18 +48,31 @@ export function TimelineScreen({
   const inferredAll = useMemo(() => inferGaps(evidence, now), [evidence, now]);
 
   const days: DayView[] = useMemo(() => {
-    const daySet = new Set<number>();
-    for (const s of evidence) daySet.add(dayStart(s.timestamp));
-    for (const s of inferredAll) daySet.add(dayStart(s.timestamp));
-    return [...daySet]
-      .sort((a, b) => b - a)
+    // Group by calendar day in each record's own zone, so a Delhi trip
+    // shows Delhi days even when the device sits in another zone.
+    const refs = new Map<string, { day: number; tz: string }>();
+    const addRef = (ts: number, tz: string) => {
+      const key = `${tz}|${dayKeyInZone(ts, tz)}`;
+      if (!refs.has(key)) refs.set(key, { day: dayStartInZone(ts, tz), tz });
+    };
+    for (const s of evidence) addRef(s.timestamp, zoneOf(s));
+    for (const s of inferredAll) addRef(s.timestamp, zoneOf(s));
+    return [...refs.values()]
+      .sort((a, b) => b.day - a.day)
       .map((d) => ({
-        day: d,
+        day: d.day,
+        tz: d.tz,
         clusters: clusterSignals(
-          evidence.filter((s) => s.timestamp >= d && s.timestamp < d + DAY_MS),
+          evidence.filter(
+            (s) =>
+              zoneOf(s) === d.tz &&
+              dayKeyInZone(s.timestamp, d.tz) === dayKeyInZone(d.day, d.tz),
+          ),
         ),
         inferred: inferredAll.filter(
-          (s) => s.timestamp >= d && s.timestamp < d + DAY_MS,
+          (s) =>
+            zoneOf(s) === d.tz &&
+            dayKeyInZone(s.timestamp, d.tz) === dayKeyInZone(d.day, d.tz),
         ),
       }));
   }, [evidence, inferredAll]);
@@ -79,7 +86,9 @@ export function TimelineScreen({
       showsVerticalScrollIndicator={false}
     >
       <FadeIn>
-        <Text style={styles.heroKicker}>{greeting(now)}, Raunaq</Text>
+        <Text style={styles.heroKicker}>
+          {greetingFor(now, evidence[evidence.length - 1] ? zoneOf(evidence[evidence.length - 1]) : deviceZone())}, Raunaq
+        </Text>
         <Text style={styles.heroTitle}>Your journey</Text>
         <Text style={styles.heroSub}>
           {totalRecords > 0
@@ -161,10 +170,13 @@ export function TimelineScreen({
         </View>
       ) : (
         days.map((d, di) => (
-          <FadeIn key={d.day} delay={160 + di * 90} style={styles.dayBlock}>
+          <FadeIn key={`${d.tz}|${d.day}`} delay={160 + di * 90} style={styles.dayBlock}>
             <View style={styles.dayHeader}>
               <View style={styles.dayDot} />
-              <Text style={styles.dayTitle}>{fmtDateLabel(d.day, now)}</Text>
+              <Text style={styles.dayTitle}>
+                {fmtDateLabelZ(d.day, now, d.tz)}
+                {d.tz !== deviceZone() ? ` · ${zoneShort(d.day, d.tz)}` : ''}
+              </Text>
               <Text style={styles.dayCount}>
                 {d.clusters.reduce((n, c) => n + c.signals.length, 0)} records
               </Text>
@@ -182,9 +194,9 @@ export function TimelineScreen({
                       <View style={styles.clusterHead}>
                         <View style={{ flex: 1 }}>
                           <Text style={styles.clusterTime}>
-                            {fmtTime(item.cluster.start)}
+                            {fmtTimeZ(item.cluster.start, d.tz)}
                             {item.cluster.end - item.cluster.start > 60000
-                              ? ` – ${fmtTime(item.cluster.end)}`
+                              ? ` – ${fmtTimeZ(item.cluster.end, d.tz)}`
                               : ''}
                           </Text>
                           <Text style={styles.clusterTitle}>{item.cluster.title}</Text>

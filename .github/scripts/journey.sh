@@ -225,5 +225,11 @@ N=$(echo "$N" | head -1)
 echo "fatal exceptions: $N" | tee -a "$RES"
 if [ "$N" = "0" ]; then pass "no fatal exceptions"; else fail "fatal exceptions: $N"; fi
 
+say "React Native JS errors"
+RNERR=$(grep -cE "ReactNativeJS.*(Error|TypeError|ReferenceError|Unhandled)" "$OUT/logcat.txt" 2>/dev/null || true)
+RNERR=$(echo "$RNERR" | head -1)
+echo "reactnativejs errors: $RNERR" | tee -a "$RES"
+if [ "$RNERR" = "0" ]; then pass "no ReactNativeJS errors"; else fail "ReactNativeJS errors: $RNERR"; fi
+
 say "summary"
 cat "$RES"

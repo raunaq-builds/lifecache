@@ -1,23 +1,20 @@
 import { Contradiction, Signal } from '../types';
 import { haversineKm } from './cluster';
+import { dayKeyInZone, partsInZone, zoneOf } from './tz';
 
 /** Silence longer than this between two consecutive signals becomes a candidate gap. */
 export const GAP_THRESHOLD_MS = 2.5 * 60 * 60 * 1000; // 2.5 h
 /** Implied speed above this between two fixes is physically impossible. */
 export const IMPOSSIBLE_KMH = 250;
 
-function hours(ts: number): number {
-  return new Date(ts).getHours();
+function hours(ts: number, tz: string): number {
+  return partsInZone(ts, tz).hour;
 }
 
-function spansNight(a: number, b: number): boolean {
-  const start = new Date(a);
-  const end = new Date(b);
-  if (end.getTime() - start.getTime() < 4 * 60 * 60 * 1000) return false;
-  const dayA = start.toDateString();
-  const dayB = end.toDateString();
-  if (dayA !== dayB) return true;
-  return hours(a) >= 22 || hours(b) <= 6;
+function spansNight(a: number, b: number, tz: string): boolean {
+  if (b - a < 4 * 60 * 60 * 1000) return false;
+  if (dayKeyInZone(a, tz) !== dayKeyInZone(b, tz)) return true;
+  return hours(a, tz) >= 22 || hours(b, tz) <= 6;
 }
 
 let seq = 0;
@@ -57,12 +54,13 @@ export function inferGaps(evidence: Signal[], now: number): Signal[] {
       timestamp: prev.timestamp,
       endTime: next.timestamp,
       source: 'inferred' as const,
+      tz: zoneOf(prev),
       people: [],
       createdAt: now,
       updatedAt: now,
     };
 
-    if (spansNight(prev.timestamp, next.timestamp)) {
+    if (spansNight(prev.timestamp, next.timestamp, zoneOf(prev))) {
       out.push({
         ...base,
         type: 'location',

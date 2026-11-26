@@ -15,6 +15,8 @@ export interface Signal {
   id: string;
   type: SignalType;
   timestamp: number; // ms epoch
+  /** IANA zone the record's wall time belongs to (device zone at creation). Display and day grouping use this, never the viewer's zone silently. */
+  tz?: string;
   title: string;
   detail?: string;
   /** Optional end for span events such as calendar entries. */
