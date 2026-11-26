@@ -72,6 +72,14 @@ rec_count(){
   grep -o '[0-9]\+ records' "$OUT/ui.xml" | head -1 | grep -o '[0-9]\+'
 }
 
+tap_scroll(){
+  # RN ScrollView does not expose off-screen children to uiautomator; scroll and retry once.
+  if tap "$1"; then return 0; fi
+  adb shell input swipe 540 1600 540 700
+  sleep 2
+  tap "$1"
+}
+
 kbd_off(){
   # GBoard's suggestion strip popup becomes the focused window after typing,
   # which makes uiautomator dump only the popup and hides the app. BACK closes
@@ -288,10 +296,10 @@ if has "Seeded doc smoke"; then fail "record deleted"; else pass "record deleted
 say "journey 8: export, clear, reset"
 fg
 tap "Data" && sleep 3
-tap "Copy all records as JSON" && sleep 3
+tap_scroll "Copy all records as JSON" && sleep 3
 shot r24_export.png
 if has "Copied"; then pass "export copies records JSON"; else fail "export copies records JSON"; fi
-tap "Clear everything" && sleep 2
+tap_scroll "Clear everything" && sleep 2
 shot r25_clear_confirm.png
 tap "Confirm" && sleep 4
 fg
@@ -301,7 +309,7 @@ C4=$(rec_count)
 if [ "$C4" = "0" ] || [ -z "$C4" ]; then pass "clear everything empties timeline"; else fail "clear everything empties timeline (count $C4)"; fi
 fg
 tap "Data" && sleep 2
-tap "Reset to sample journey" && sleep 2
+tap_scroll "Reset to sample journey" && sleep 2
 tap "Confirm" && sleep 4
 fg
 tap "Timeline" && sleep 4
