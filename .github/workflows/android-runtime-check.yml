@@ -1,0 +1,75 @@
+name: android-runtime-check
+
+# Manual runtime verification of a built APK on a real Android emulator.
+# Downloads the EAS-built APK, installs it, launches, exercises basic
+# navigation, and uploads screenshots + logcat as private artifacts.
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: 'EAS artifact URL of the APK to test'
+        required: true
+        type: string
+      package:
+        description: 'Android package name'
+        required: true
+        default: 'app.lifecache.mobile'
+        type: string
+
+jobs:
+  runtime-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download APK
+        run: |
+          curl -sL "${{ inputs.apk_url }}" -o app.apk
+          ls -la app.apk
+          file app.apk
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install, launch, exercise, capture
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            set -x
+            adb install -r app.apk
+            PKG="${{ inputs.package }}"
+            adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
+            sleep 20
+            adb shell screencap -p /sdcard/01_launch.png
+            for x in 216 432 648 864 108; do
+              adb shell input tap $x 2340
+              sleep 6
+            done
+            adb shell screencap -p /sdcard/02_after_tabs.png
+            adb shell monkey -p "$PKG" 150
+            sleep 8
+            adb shell screencap -p /sdcard/03_monkey.png
+            adb pull /sdcard/01_launch.png
+            adb pull /sdcard/02_after_tabs.png
+            adb pull /sdcard/03_monkey.png
+            adb logcat -d -v brief *:E ReactNative:V ReactNativeJS:V > logcat.txt || true
+            echo "=== crash check ==="
+            grep -ci "FATAL EXCEPTION" logcat.txt || echo "no fatal exceptions"
+
+      - name: Upload runtime evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-runtime-evidence
+          path: |
+            *.png
+            logcat.txt
+          retention-days: 14
