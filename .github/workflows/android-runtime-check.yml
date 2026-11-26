@@ -1,8 +1,10 @@
 name: android-runtime-check
 
 # Manual runtime verification of a built APK on a real Android emulator.
-# Downloads the EAS-built APK, installs it, launches, exercises basic
-# navigation, and uploads screenshots + logcat as private artifacts.
+# Downloads the EAS-built APK, installs it, and runs .github/scripts/journey.sh:
+# real user journeys (photo attach via seeded image, voice record/stop,
+# playback, persistence across restart, mic permission deny path) with
+# screenshots, logcat and a PASS/FAIL summary uploaded as private artifacts.
 
 on:
   workflow_dispatch:
@@ -22,6 +24,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Checkout (journey script)
+        uses: actions/checkout@v4
+
       - name: Download APK
         run: |
           curl -sL "${{ inputs.apk_url }}" -o app.apk
@@ -41,7 +46,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -la /dev/kvm
 
-      - name: Install, launch, exercise, capture
+      - name: Run user-journey runtime test
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 33
@@ -50,36 +55,12 @@ jobs:
           force-avd-creation: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
-          script: |
-            set -x
-            adb install -r app.apk
-            PKG="${{ inputs.package }}"
-            ACT=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$PKG" | tail -n 1 | tr -d '\r')
-            if [ -z "$ACT" ]; then ACT="$PKG/.MainActivity"; fi
-            echo "Launcher activity: $ACT"
-            adb shell am start -n "$ACT"
-            sleep 20
-            adb shell screencap -p /sdcard/01_launch.png
-            for x in 216 432 648 864 108; do
-              adb shell input tap $x 2340
-              sleep 6
-            done
-            adb shell screencap -p /sdcard/02_after_tabs.png
-            adb shell monkey -p "$PKG" 150
-            sleep 8
-            adb shell screencap -p /sdcard/03_monkey.png
-            adb pull /sdcard/01_launch.png
-            adb pull /sdcard/02_after_tabs.png
-            adb pull /sdcard/03_monkey.png
-            adb logcat -d -v brief *:E ReactNative:V ReactNativeJS:V > logcat.txt || true
-            echo "=== crash check ==="
-            grep -ci "FATAL EXCEPTION" logcat.txt || echo "no fatal exceptions"
+          script: bash .github/scripts/journey.sh "${{ inputs.package }}"
 
       - name: Upload runtime evidence
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: android-runtime-evidence
-          path: |
-            *.png
-            logcat.txt
+          path: evidence/
           retention-days: 14

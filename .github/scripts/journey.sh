@@ -1,0 +1,222 @@
+#!/usr/bin/env bash
+# LifeCache runtime journey test.
+# Installs the APK on the emulator, seeds media, exercises real user journeys
+# (photo attach, voice record, playback, persistence across restart, mic deny
+# path), then captures screenshots, logcat and a PASS/FAIL summary.
+set -u
+PKG="${1:?package name required}"
+OUT=evidence
+mkdir -p "$OUT"
+RES="$OUT/RESULTS.txt"
+: > "$RES"
+
+say(){ echo "=== $* ==="; }
+pass(){ echo "PASS: $1" | tee -a "$RES"; }
+fail(){ echo "FAIL: $1" | tee -a "$RES"; }
+
+shot(){
+  adb shell screencap -p "/sdcard/$1" && adb pull "/sdcard/$1" "$OUT/$1" >/dev/null 2>&1 && echo "shot: $1"
+}
+
+dump(){
+  adb shell uiautomator dump /sdcard/lc_ui.xml >/dev/null 2>&1
+  adb pull /sdcard/lc_ui.xml "$OUT/ui.xml" >/dev/null 2>&1
+}
+
+find_node(){
+python3 - "$1" "${2:-evidence/ui.xml}" <<'PYEOF'
+import sys, re
+target = sys.argv[1].lower()
+try:
+    xml = open(sys.argv[2], encoding='utf-8', errors='replace').read()
+except OSError:
+    sys.exit(1)
+for m in re.finditer(r'<node[^>]*>', xml):
+    tag = m.group(0)
+    def attr(n, tag=tag):
+        mm = re.search(n + r'="([^"]*)"', tag)
+        return mm.group(1) if mm else ''
+    hay = (attr('text') + ' ' + attr('content-desc')).lower()
+    if target in hay:
+        b = re.search(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', attr('bounds'))
+        if b:
+            x = (int(b.group(1)) + int(b.group(3))) // 2
+            y = (int(b.group(2)) + int(b.group(4))) // 2
+            print(x, y)
+            sys.exit(0)
+sys.exit(1)
+PYEOF
+}
+
+tap(){
+  dump
+  local xy
+  xy=$(find_node "$1") || { echo "TAP MISS: $1"; return 1; }
+  adb shell input tap $xy
+  echo "TAP OK: $1 -> $xy"
+}
+
+has(){
+  dump
+  grep -qi "$1" "$OUT/ui.xml"
+}
+
+say "install"
+if adb install -r app.apk; then pass "adb install"; else fail "adb install"; exit 1; fi
+
+say "seed synthetic media"
+printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' | base64 -d > seed.png
+cat > seed.pdf <<'PDFEOF'
+%PDF-1.1
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 300]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj
+4 0 obj<</Length 62>>stream
+BT /F1 20 Tf 30 150 Td (LifeCache seeded PDF) Tj ET
+endstream
+endobj
+5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj
+trailer<</Root 1 0 R>>
+PDFEOF
+adb push seed.png /sdcard/Pictures/lifecache-seed.png
+adb push seed.pdf /sdcard/Download/lifecache-seed.pdf
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/lifecache-seed.png >/dev/null
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/lifecache-seed.pdf >/dev/null
+sleep 2
+
+say "grant runtime permissions (happy path)"
+adb shell pm grant "$PKG" android.permission.RECORD_AUDIO
+adb shell pm grant "$PKG" android.permission.READ_MEDIA_IMAGES || true
+adb shell pm grant "$PKG" android.permission.READ_EXTERNAL_STORAGE || true
+
+say "launch app"
+ACT=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$PKG" | tail -n 1 | tr -d '\r')
+[ -z "$ACT" ] && ACT="$PKG/.MainActivity"
+echo "launcher: $ACT"
+adb shell am start -n "$ACT" || fail "am start"
+sleep 18
+shot r01_first_launch.png
+tap "Got it" && sleep 3
+shot r02_timeline.png
+
+say "journey 1: photo record with seeded image"
+tap "Add" && sleep 3
+shot r03_add_photo.png
+if tap "Pick the actual photo"; then
+  sleep 6
+  shot r04_photo_picker.png
+  dump && cp "$OUT/ui.xml" "$OUT/picker_ui.xml"
+  if ! tap "lifecache-seed"; then
+    XY=$(python3 - <<'PYEOF'
+import re
+try:
+    xml = open('evidence/picker_ui.xml', encoding='utf-8', errors='replace').read()
+except OSError:
+    raise SystemExit(0)
+cands = []
+for m in re.finditer(r'<node[^>]*>', xml):
+    tag = m.group(0)
+    if 'ImageView' in tag or 'icon_thumb' in tag or 'Photo taken' in tag:
+        b = re.search(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', tag)
+        if b:
+            x = (int(b.group(1)) + int(b.group(3))) // 2
+            y = (int(b.group(2)) + int(b.group(4))) // 2
+            cands.append((y, x))
+if cands:
+    cands.sort()
+    y, x = cands[0]
+    print(x, y)
+PYEOF
+)
+    if [ -n "${XY:-}" ]; then adb shell input tap $XY; echo "picker grid tap: $XY"; else echo "picker: no grid candidate"; fi
+  fi
+  sleep 5
+fi
+shot r05_after_pick.png
+if has "lifecache-seed.png"; then pass "photo attach via picker"; else fail "photo attach via picker"; fi
+tap "e.g." && adb shell input text "Seeded%sphoto%ssmoke"
+sleep 1
+tap "Add to timeline" && sleep 4
+if has "Seeded photo smoke"; then pass "photo record on timeline"; else fail "photo record on timeline"; fi
+shot r06_photo_saved.png
+
+say "journey 2: voice note record/stop"
+tap "Add" && sleep 2
+tap "Voice note" && sleep 1
+if tap "Record the voice note"; then
+  sleep 5
+  shot r07_recording.png
+  if has "Recording"; then pass "recording state visible"; else fail "recording state visible"; fi
+  tap "tap to stop"
+  sleep 3
+fi
+shot r08_voice_attached.png
+if has "voice-"; then pass "voice attach saved"; else fail "voice attach saved"; fi
+tap "e.g." && adb shell input text "Voice%ssmoke%stest"
+sleep 1
+tap "Add to timeline" && sleep 4
+if has "Voice smoke test"; then pass "voice record on timeline"; else fail "voice record on timeline"; fi
+
+say "journey 3: playback from detail modal"
+tap "Voice smoke test" && sleep 3
+shot r09_detail_modal.png
+if tap "Play voice note"; then
+  sleep 4
+  pass "playback initiated"
+else
+  fail "playback initiated"
+fi
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+
+say "journey 4: persistence across force-stop + relaunch"
+adb shell am force-stop "$PKG"
+sleep 2
+adb shell am start -n "$ACT"
+sleep 14
+shot r10_after_restart.png
+if has "Voice smoke test" && has "Seeded photo smoke"; then
+  pass "records persist across force-stop"
+else
+  fail "records persist across force-stop"
+fi
+
+say "journey 5: mic permission deny path"
+adb shell pm revoke "$PKG" android.permission.RECORD_AUDIO
+tap "Add" && sleep 2
+tap "Voice note" && sleep 1
+if tap "Record the voice note"; then
+  sleep 4
+  shot r11_permission_dialog.png
+  if tap "t allow"; then
+    sleep 3
+  fi
+  shot r12_deny_explained.png
+  if has "Microphone access needed"; then
+    pass "deny explanation shown"
+  else
+    fail "deny explanation shown"
+  fi
+  tap "OK" || true
+else
+  fail "deny path: record button not found"
+fi
+
+say "remaining tabs"
+tap "Recap" && sleep 4; shot r13_recap.png
+tap "Ask" && sleep 3; shot r14_ask.png
+tap "Data" && sleep 3; shot r15_data.png
+
+say "monkey stress (150 events)"
+adb shell monkey -p "$PKG" 150 || true
+sleep 6
+shot r16_monkey.png
+
+say "logcat"
+adb logcat -d -v brief > "$OUT/logcat.txt" 2>/dev/null || true
+N=$(grep -c "FATAL EXCEPTION" "$OUT/logcat.txt" 2>/dev/null || echo unknown)
+echo "fatal exceptions: $N" | tee -a "$RES"
+if [ "$N" = "0" ]; then pass "no fatal exceptions"; else fail "fatal exceptions: $N"; fi
+
+say "summary"
+cat "$RES"
