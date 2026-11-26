@@ -67,6 +67,14 @@ has(){
   grep -qi "$1" "$OUT/ui.xml"
 }
 
+kbd_off(){
+  # GBoard's suggestion strip popup becomes the focused window after typing,
+  # which makes uiautomator dump only the popup and hides the app. BACK closes
+  # the keyboard (and popup) without leaving the app.
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+}
+
 say "install"
 if adb install -r app.apk; then pass "adb install"; else fail "adb install"; exit 1; fi
 
@@ -138,8 +146,9 @@ else
 fi
 tap "e.g." && adb shell input text "Seeded%sphoto%ssmoke"
 sleep 1
+kbd_off
 tap "Add to timeline" && sleep 4
-if has "Seeded photo smoke"; then pass "photo record on timeline"; else fail "photo record on timeline"; fi
+if has "Seeded photo smoke" && has "Your journey"; then pass "photo record on timeline"; else fail "photo record on timeline"; fi
 shot r06_photo_saved.png
 
 say "journey 2: voice note record/stop"
@@ -157,8 +166,9 @@ shot r08_voice_attached.png
 if has "voice-"; then pass "voice attach saved"; else fail "voice attach saved"; fi
 tap "e.g." && adb shell input text "Voice%ssmoke%stest"
 sleep 1
+kbd_off
 tap "Add to timeline" && sleep 4
-if has "Voice smoke test"; then pass "voice record on timeline"; else fail "voice record on timeline"; fi
+if has "Voice smoke test" && has "Your journey"; then pass "voice record on timeline"; else fail "voice record on timeline"; fi
 
 say "journey 3: playback from detail modal"
 fg
@@ -186,8 +196,8 @@ else
 fi
 
 say "journey 5: mic permission deny path"
-fg
 adb shell pm revoke "$PKG" android.permission.RECORD_AUDIO
+fg
 tap "Add" && sleep 2
 tap "Voice note" && sleep 1
 if tap "Record the voice note"; then
