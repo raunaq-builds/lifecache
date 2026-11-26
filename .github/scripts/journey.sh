@@ -263,6 +263,14 @@ adb shell monkey -p "$PKG" 150 || true
 sleep 6
 shot r16_monkey.png
 
+say "gesture navigation check"
+adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural || true
+sleep 3
+fg
+shot r17_gesture_nav.png
+if has "Add" && has "Timeline"; then pass "app usable with gesture nav"; else fail "app usable with gesture nav"; fi
+adb shell cmd overlay disable com.android.internal.systemui.navbar.gestural || true
+
 say "logcat"
 adb logcat -d -v brief > "$OUT/logcat.txt" 2>/dev/null || true
 N=$(grep -c "FATAL EXCEPTION" "$OUT/logcat.txt" 2>/dev/null || true)
