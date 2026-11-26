@@ -30,6 +30,16 @@
       "eas": {
         "projectId": "3614b19f-3a2a-4bfe-b06b-1a2cfbb48384"
       }
-    }
+    },
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraProguardRules": "-dontwarn expo.modules.core.interfaces.services.KeepAwakeManager"
+          }
+        }
+      ]
+    ]
   }
 }
