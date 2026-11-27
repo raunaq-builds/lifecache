@@ -16,6 +16,12 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { getCaptureState, setPauseAll, isCaptureActive } from './captureState';
+import { store } from '../store';
+
+/** True only when a real sensor location record has been saved. */
+function hasSavedFix(): boolean {
+  return store.all.some((s) => s.type === 'location' && s.source === 'sensor');
+}
 
 export const CONTROL_CHANNEL = 'capture-control';
 export const CONTROL_CATEGORY = 'capture-control-v1';
@@ -60,7 +66,7 @@ export async function syncControlNotification(): Promise<void> {
   const body = s.pauseAll
     ? 'Capture paused — tap Resume to continue'
     : [
-        locActive ? 'Location recording on' : 'Location off',
+        locActive ? (hasSavedFix() ? 'Location on' : 'Location started, no fix saved yet') : 'Location off',
         photosActive ? 'Photo scan on' : null,
       ]
         .filter(Boolean)

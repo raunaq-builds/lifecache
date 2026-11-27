@@ -97,7 +97,7 @@ export async function startLocationCapture(): Promise<boolean> {
     showsBackgroundLocationIndicator: true,
     foregroundService: {
       notificationTitle: 'LifeCache capture',
-      notificationBody: 'Location recording on',
+      notificationBody: 'Location capture started (best effort)',
       notificationColor: '#6EE7B7',
     },
   });

@@ -405,8 +405,11 @@ for k in 1 2 3; do
   sleep 2; dump
 done
 shot r34_notification_shade.png
+adb shell dumpsys notification --noredact 2>/dev/null | grep -i "app.lifecache" -A25 | grep -i "title\|text\|android.text\|actions\|tick" > "$OUT/notif_before_pause.txt" || true
 if tap "Pause"; then
   sleep 5
+  adb shell dumpsys notification --noredact 2>/dev/null | grep -i "app.lifecache" -A25 | grep -i "title\|text\|android.text\|actions\|tick" > "$OUT/notif_after_pause.txt" || true
+  adb shell cmd statusbar expand-notifications; sleep 2; shot r35_shade_after_pause.png
   adb shell input keyevent KEYCODE_BACK
   sleep 2
   fg
