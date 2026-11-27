@@ -85,3 +85,52 @@ export function buildRecapPrompt(dayLabel: string, records: Signal[], now: numbe
     truncated: sorted.length > used.length,
   };
 }
+
+export interface Validation {
+  ok: boolean;
+  reason?: string;
+}
+
+const TIME_RE = /\b\d{1,2}:\d{2}\s?[ap]\.?m\.?/gi;
+const normTime = (s: string) => s.toLowerCase().replace(/[\s.]/g, '');
+const words = (s: string) =>
+  (s.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => w.length >= 3);
+
+/**
+ * Fact check of a generated answer against the exact records it was given.
+ * Rejects: output cut off by the length cap, a time that no record has, and
+ * (list mode) a line that carries several times or whose words do not match
+ * a record at that time. A rejected answer is never shown as the AI answer.
+ */
+export function validateAnswer(
+  text: string,
+  records: Signal[],
+  opts: { capped: boolean; mode: 'list' | 'sentences' },
+): Validation {
+  if (opts.capped) return { ok: false, reason: 'the answer was cut off at the length limit' };
+  const t = text.trim();
+  if (!t) return { ok: false, reason: 'the answer was empty' };
+  if (/no stored records answer that/i.test(t)) return { ok: true };
+  const byTime = new Map<string, string[][]>();
+  for (const s of records) {
+    const k = normTime(fmtTimeZ(s.timestamp, zoneOf(s) ?? deviceZone()));
+    const arr = byTime.get(k) ?? [];
+    arr.push(words(`${s.title} ${s.place ?? ''}`));
+    byTime.set(k, arr);
+  }
+  const lines = t.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  for (const line of lines) {
+    const times = line.match(TIME_RE) ?? [];
+    for (const tm of times) {
+      if (!byTime.has(normTime(tm))) return { ok: false, reason: `it named a time (${tm}) that no record has` };
+    }
+    if (opts.mode === 'list') {
+      if (times.length !== 1) return { ok: false, reason: 'a line did not have exactly one record time' };
+      const lw = new Set(words(line));
+      const cands = byTime.get(normTime(times[0])) ?? [];
+      const match = cands.some((tw) => tw.length === 0 || tw.filter((w) => lw.has(w)).length / tw.length >= 0.5);
+      if (!match) return { ok: false, reason: 'a line did not match the record at that time' };
+    }
+  }
+  return { ok: true };
+}

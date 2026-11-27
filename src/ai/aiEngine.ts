@@ -4,7 +4,7 @@
  * falls back to the labeled rule engine when the model is absent.
  */
 import { Signal } from '../types';
-import { buildAskPrompt, buildRecapPrompt } from '../engine/aiPrompt';
+import { MAX_CONTEXT_RECORDS, buildAskPrompt, buildRecapPrompt, validateAnswer } from '../engine/aiPrompt';
 import { getModelStatus, modelPath, MODEL } from './modelManager';
 
 export type EngineState = 'absent' | 'idle' | 'loading' | 'busy' | 'error';
@@ -95,13 +95,13 @@ let queueTail: Promise<unknown> = Promise.resolve();
  * prompt asked twice shares one run; a different prompt waits its turn
  * instead of failing with "already running".
  */
-function generate(system: string, user: string, truncated: boolean, recordCount: number): Promise<GenResult> {
+function generate(system: string, user: string, truncated: boolean, recordCount: number, check?: (text: string, capped: boolean) => string | null): Promise<GenResult> {
   const key = `${system}\u0000${user}`;
   if (inflight && inflight.key === key) {
     console.warn('[LC-AI] same prompt already running: sharing its result');
     return inflight.p;
   }
-  const run = queueTail.then(() => generateInner(system, user, truncated, recordCount));
+  const run = queueTail.then(() => generateInner(system, user, truncated, recordCount, check));
   queueTail = run.catch(() => undefined);
   const entry = { key, p: run };
   inflight = entry;
@@ -112,7 +112,7 @@ function generate(system: string, user: string, truncated: boolean, recordCount:
   return run;
 }
 
-async function generateInner(system: string, user: string, truncated: boolean, recordCount: number): Promise<GenResult> {
+async function generateInner(system: string, user: string, truncated: boolean, recordCount: number, check?: (text: string, capped: boolean) => string | null): Promise<GenResult> {
   console.warn('[LC-AI] start');
   if (!(await ensureEngine()) || !ctx) {
     console.warn('[LC-AI] model unavailable (engine state ' + state + ')');
@@ -143,7 +143,14 @@ async function generateInner(system: string, user: string, truncated: boolean, r
     const ms = Date.now() - started;
     const tps = res.timings?.predicted_per_second ?? 0;
     console.warn(`[LC-AI] ok tokens=${streamed} ms=${ms} tps=${tps}`);
-    return { text: (res.text ?? '').trim(), tokensPerSec: tps, ms, truncatedInput: truncated, recordCount };
+    const outText = (res.text ?? '').trim();
+    const capped = streamed >= GEN_PARAMS.n_predict - 1 || (res as { stopped_limit?: number }).stopped_limit === 1;
+    const bad = check ? check(outText, capped) : null;
+    if (bad) {
+      console.warn(`[LC-AI] rejected by fact check: ${bad}`);
+      throw new Error(`The on-device model's answer failed the check against your records (${bad}), so it is not shown. The evidence below is still accurate.`);
+    }
+    return { text: outText, tokensPerSec: tps, ms, truncatedInput: truncated, recordCount };
   } catch (e) {
     const err = e as { message?: string; stack?: string };
     console.warn(`[LC-AI] FAIL stage=${stage} msg=${err?.message} stack=${(err?.stack ?? '').slice(0, 600)}`);
@@ -155,12 +162,20 @@ async function generateInner(system: string, user: string, truncated: boolean, r
 
 export async function generateAskAnswer(question: string, records: Signal[], now: number): Promise<GenResult> {
   const p = buildAskPrompt(question, records, now);
-  return generate(p.system, p.user, p.truncated, p.recordCount);
+  const used = [...records].sort((a, b) => a.timestamp - b.timestamp).slice(-MAX_CONTEXT_RECORDS);
+  return generate(p.system, p.user, p.truncated, p.recordCount, (text, capped) => {
+    const v = validateAnswer(text, used, { capped, mode: 'list' });
+    return v.ok ? null : (v.reason ?? 'failed');
+  });
 }
 
 export async function generateRecap(dayLabel: string, records: Signal[], now: number): Promise<GenResult> {
   const p = buildRecapPrompt(dayLabel, records, now);
-  return generate(p.system, p.user, p.truncated, p.recordCount);
+  const used = [...records].sort((a, b) => a.timestamp - b.timestamp).slice(0, MAX_CONTEXT_RECORDS);
+  return generate(p.system, p.user, p.truncated, p.recordCount, (text, capped) => {
+    const v = validateAnswer(text, used, { capped, mode: 'sentences' });
+    return v.ok ? null : (v.reason ?? 'failed');
+  });
 }
 
 export { MODEL };
