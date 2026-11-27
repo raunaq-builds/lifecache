@@ -30,6 +30,7 @@ import * as Notifications from 'expo-notifications';
 import { loadCaptureState, setPauseAll } from './src/capture/captureState';
 import { reconcileLocationCapture } from './src/capture/locationCapture';
 import { reconcilePhotoScan, scanNewPhotos } from './src/capture/photoScan';
+import { scanCalendar } from './src/capture/calendarScan';
 import { setupNotificationControl, handleControlResponse } from './src/capture/notificationControl';
 
 type Tab = 'timeline' | 'recap' | 'ask' | 'add' | 'settings';
@@ -99,6 +100,7 @@ export default function App() {
       await reconcileLocationCapture();
       await reconcilePhotoScan();
       await scanNewPhotos(); // no-op unless the user turned photo scan on
+      await scanCalendar().catch(() => null); // no-op unless the user turned calendar on
     })();
     return () => sub?.remove();
   }, []);

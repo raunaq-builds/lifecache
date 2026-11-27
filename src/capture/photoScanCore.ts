@@ -1,0 +1,89 @@
+import type { NewSignal } from '../store';
+
+export const FIRST_SCAN_CAP = 60;
+export const PAGE_SIZE = 100;
+export const MAX_PAGES_PER_SCAN = 20;
+
+export interface PhotoAsset {
+  id: string;
+  filename?: string;
+  creationTime: number;
+  albumId?: string;
+  location?: { latitude: number; longitude: number } | null;
+}
+
+export interface PhotoPage {
+  assets: PhotoAsset[];
+  endCursor?: string;
+  hasNextPage: boolean;
+}
+
+/** The slice of the media library this scan needs. Injected so it can be tested without a device. */
+export interface PhotoLib {
+  getPage(o: { first: number; after?: string; ascending: boolean; createdAfter?: number; createdBefore?: number }): Promise<PhotoPage>;
+  albumTitles(): Promise<Record<string, string>>;
+  locationOf(a: PhotoAsset): Promise<{ latitude: number; longitude: number } | null>;
+}
+
+export interface CoreResult {
+  inputs: NewSignal[];
+  /** New watermark: advance only as far as this scan really covered. */
+  watermark: number;
+  /** True when the per-scan page cap stopped the scan early; the rest is picked up next time. */
+  partial: boolean;
+  firstScan: boolean;
+}
+
+export const isScreenshot = (a: PhotoAsset, albums: Record<string, string>): boolean =>
+  /screenshot/i.test(a.albumId ? albums[a.albumId] ?? '' : '') || /^screenshot/i.test(a.filename ?? '');
+
+/**
+ * Plan one scan. First scan: the newest FIRST_SCAN_CAP photos only (the
+ * UI says so). Later scans: everything created since the watermark, oldest
+ * first, in pages, up to a frozen upper bound taken at scan start, so
+ * photos taken mid-scan wait for the next scan instead of being lost.
+ * Records carry externalId so overlap is harmless.
+ */
+export async function planPhotoScan(lib: PhotoLib, since: number, startedAt: number): Promise<CoreResult> {
+  const firstScan = since <= 0;
+  const albums = await lib.albumTitles().catch(() => ({} as Record<string, string>));
+  const assets: PhotoAsset[] = [];
+  let partial = false;
+  if (firstScan) {
+    const p = await lib.getPage({ first: FIRST_SCAN_CAP, ascending: false, createdBefore: startedAt });
+    assets.push(...p.assets);
+  } else {
+    let after: string | undefined;
+    for (let page = 0; ; page++) {
+      if (page >= MAX_PAGES_PER_SCAN) {
+        partial = true;
+        break;
+      }
+      const p = await lib.getPage({ first: PAGE_SIZE, after, ascending: true, createdAfter: since, createdBefore: startedAt });
+      assets.push(...p.assets);
+      if (!p.hasNextPage || !p.endCursor || p.endCursor === after) break;
+      after = p.endCursor;
+    }
+  }
+  const inputs: NewSignal[] = [];
+  for (const a of assets) {
+    const loc = a.location ?? (await lib.locationOf(a).catch(() => null));
+    const shot = isScreenshot(a, albums);
+    inputs.push({
+      type: shot ? 'screenshot' : 'photo',
+      timestamp: Math.round(a.creationTime),
+      title: a.filename || (shot ? 'Screenshot' : 'Photo'),
+      detail: shot
+        ? 'Screenshot file from the photo library (name and time only; its content is not read)'
+        : 'Imported from photo library (name, time and GPS only; the picture is not analysed)',
+      lat: loc?.latitude,
+      lon: loc?.longitude,
+      source: 'sensor',
+      confidence: 0.9,
+      externalId: `photo:${a.id}`,
+    } as NewSignal);
+  }
+  const last = assets.length ? Math.max(...assets.map((a) => a.creationTime)) : since;
+  const watermark = partial ? Math.max(since, last) : startedAt;
+  return { inputs, watermark, partial, firstScan };
+}

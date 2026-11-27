@@ -5,7 +5,11 @@
  *   source on in the Capture screen; the scan is visible there (count,
  *   last-scan time, and the imported records appear as normal Photo rows).
  * - Imports metadata only (title, timestamp, GPS when the photo carries
- *   it); the image file itself stays in the user's library.
+ *   it); the image file itself stays in the user's library. Files in a
+ *   Screenshots album (or named Screenshot...) become Screenshot records.
+ *   Pictures and screenshots are NOT analysed.
+ * - First scan imports only the newest 60. Later scans page through all
+ *   photos created since the last scan, up to a bound frozen at scan start.
  * - Records are labeled source 'sensor' so they are never confused with
  *   manual entries.
  * - Background re-scan is best-effort via BackgroundFetch (OS decides the
@@ -16,6 +20,7 @@ import * as BackgroundFetch from 'expo-background-fetch';
 import * as TaskManager from 'expo-task-manager';
 import { store } from '../store';
 import { isCaptureActive, getCaptureState, setLastPhotoScan } from './captureState';
+import { planPhotoScan, PhotoLib, PhotoAsset } from './photoScanCore';
 
 export const PHOTO_SCAN_TASK = 'lifecache-photo-scan';
 
@@ -25,48 +30,54 @@ export interface ScanResult {
   reason?: string;
 }
 
-export async function scanNewPhotos(): Promise<ScanResult> {
+let inFlight: Promise<ScanResult> | null = null;
+
+/** One scan at a time: a foreground tap and the background task share the same run. */
+export function scanNewPhotos(): Promise<ScanResult> {
+  if (inFlight) return inFlight;
+  inFlight = runScan().finally(() => {
+    inFlight = null;
+  });
+  return inFlight;
+}
+
+const lib: PhotoLib = {
+  async getPage(o) {
+    const page = await MediaLibrary.getAssetsAsync({
+      first: o.first,
+      ...(o.after ? { after: o.after } : {}),
+      sortBy: [[MediaLibrary.SortBy.creationTime, !o.ascending ? false : true]],
+      mediaType: [MediaLibrary.MediaType.photo],
+      ...(o.createdAfter ? { createdAfter: o.createdAfter } : {}),
+      ...(o.createdBefore ? { createdBefore: o.createdBefore } : {}),
+    });
+    return {
+      assets: page.assets as unknown as PhotoAsset[],
+      endCursor: page.endCursor,
+      hasNextPage: page.hasNextPage,
+    };
+  },
+  async albumTitles() {
+    const out: Record<string, string> = {};
+    for (const al of await MediaLibrary.getAlbumsAsync()) out[al.id] = al.title;
+    return out;
+  },
+  async locationOf(a) {
+    const info = await MediaLibrary.getAssetInfoAsync(a as never);
+    return info.location ? { latitude: info.location.latitude, longitude: info.location.longitude } : null;
+  },
+};
+
+async function runScan(): Promise<ScanResult> {
   if (!isCaptureActive('photos')) return { scanned: false, added: 0, reason: 'off' };
   const perm = await MediaLibrary.getPermissionsAsync();
   if (!perm.granted) return { scanned: false, added: 0, reason: 'no-permission' };
-  const since = getCaptureState().lastPhotoScan || 0;
-  const page = await MediaLibrary.getAssetsAsync({
-    first: 60,
-    sortBy: [[MediaLibrary.SortBy.creationTime, false]],
-    mediaType: [MediaLibrary.MediaType.photo],
-    ...(since > 0 ? { createdAfter: since + 1 } : {}),
-  });
-  let added = 0;
-  const inputs = [] as Parameters<typeof store.importMany>[0];
-  for (const a of page.assets) {
-    // Android includes GPS on image assets when present; fall back to the
-    // info call for anything missing.
-    let lat = a.location?.latitude;
-    let lon = a.location?.longitude;
-    if (lat == null || lon == null) {
-      try {
-        const info = await MediaLibrary.getAssetInfoAsync(a);
-        if (info.location) {
-          lat = info.location.latitude;
-          lon = info.location.longitude;
-        }
-      } catch {
-        // location read can fail; import without it
-      }
-    }
-    inputs.push({
-      type: 'photo',
-      timestamp: Math.round(a.creationTime),
-      title: a.filename || 'Photo',
-      detail: 'Imported from photo library',
-      lat,
-      lon,
-      source: 'sensor',
-      confidence: 0.9,
-    });
-  }
-  if (inputs.length) added = await store.importMany(inputs);
-  setLastPhotoScan(Date.now());
+  const startedAt = Date.now();
+  const plan = await planPhotoScan(lib, getCaptureState().lastPhotoScan || 0, startedAt);
+  // Consent may have been withdrawn while the library was read.
+  if (!isCaptureActive('photos')) return { scanned: false, added: 0, reason: 'off' };
+  const added = plan.inputs.length ? await store.importUnique(plan.inputs) : 0;
+  setLastPhotoScan(plan.watermark);
   return { scanned: true, added };
 }
 

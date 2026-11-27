@@ -29,6 +29,7 @@
         "FOREGROUND_SERVICE_LOCATION",
         "POST_NOTIFICATIONS",
         "READ_MEDIA_IMAGES",
+        "READ_CALENDAR",
         "RECEIVE_BOOT_COMPLETED"
       ]
     },

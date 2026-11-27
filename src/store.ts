@@ -59,6 +59,7 @@ export interface NewSignal {
   confidence?: number;
   /** Original IANA zone, preserved on export/import roundtrip. */
   tz?: string;
+  externalId?: string;
   endTime?: number;
   attachmentUri?: string;
   attachmentName?: string;
@@ -170,6 +171,20 @@ class Store {
     this.emit();
     await this.persist();
     if (orphans.length) deleteAttachmentFiles(orphans);
+  }
+
+  /** Like importMany, but skips inputs whose externalId is already stored (or repeats inside the batch). */
+  async importUnique(inputs: NewSignal[]): Promise<number> {
+    const seen = new Set(this.signals.map((s) => s.externalId).filter(Boolean) as string[]);
+    const fresh: NewSignal[] = [];
+    for (const i of inputs) {
+      if (i.externalId) {
+        if (seen.has(i.externalId)) continue;
+        seen.add(i.externalId);
+      }
+      fresh.push(i);
+    }
+    return fresh.length ? this.importMany(fresh) : 0;
   }
 
   async importMany(inputs: NewSignal[]): Promise<number> {

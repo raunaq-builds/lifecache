@@ -21,13 +21,13 @@ import { CaptureSection } from '../components/CaptureSection';
 import * as Clipboard from 'expo-clipboard';
 
 const MAPPING: { need: string; how: string }[] = [
-  { need: 'Multimodal data ingestion', how: '8 signal types: photos, screenshots, voice notes, location, calendar, messages, documents, app activity. Real photo/document picking and voice recording (Android app), manual entry, JSON import.' },
-  { need: 'Temporal event alignment', how: 'All signals normalized onto one chronological timeline, grouped by day.' },
-  { need: 'Event clustering', how: 'Time-gap + location-proximity clustering turns scattered signals into events.' },
-  { need: 'Evidence confidence', how: 'Every record carries a confidence score; evidence and inference are visually separated everywhere.' },
-  { need: 'Missing-event inference', how: 'Rule-based gap filling: overnight rest, unlogged travel legs, unaccounted windows. Always labelled INFERRED.' },
-  { need: 'Contradiction handling', how: 'Impossible-travel detection (physically impossible jumps) and overlapping calendar events are flagged, never silently resolved.' },
-  { need: 'Timeline reconstruction', how: 'Ask questions like "what happened last friday" and get a rebuilt sequence with the evidence/inference split.' },
+  { need: 'Multimodal data ingestion', how: 'Automatic, opt-in: location, photos and screenshots (name, time, GPS; pictures are not analysed), phone calendar entries (read-only). By hand or import: voice notes, documents, messages, app activity, any record. Messages and app activity are not read automatically.' },
+  { need: 'Temporal event alignment', how: 'All records sit on one timeline, grouped by day in their own time zone.' },
+  { need: 'Event clustering', how: 'Time-gap and location-distance clustering groups records into events.' },
+  { need: 'Evidence confidence', how: 'Each event shows how many different kinds of records support it, and drops to "disputed" when a conflict touches it. This is agreement between record kinds, not proof they are independent.' },
+  { need: 'Missing-event inference', how: 'Rule-based: overnight rest, unlogged travel, unaccounted time, and calendar entries nothing else backs up. Always labelled inferred.' },
+  { need: 'Contradiction handling', how: 'Flags impossible travel, overlapping calendar entries, and a short calendar entry whose place disagrees with a location fix. Both records are kept and nothing is resolved for you.' },
+  { need: 'Timeline reconstruction', how: 'The Timeline and Recap rebuild each day; Ask finds records and days by question and can be wrong, so suggestions are marked as guesses.' },
 ];
 
 export function SettingsScreen({

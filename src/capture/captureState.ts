@@ -15,17 +15,21 @@ export interface CaptureState {
   sources: {
     location: boolean;
     photos: boolean;
+    calendar: boolean;
   };
   /** Epoch ms of last photo library scan (watermark). */
   lastPhotoScan: number;
+  /** Epoch ms of last calendar scan. */
+  lastCalendarScan: number;
 }
 
 export const defaultCaptureState = (): CaptureState => ({
   consentAsked: false,
   consentGiven: false,
   pauseAll: false,
-  sources: { location: false, photos: false },
+  sources: { location: false, photos: false, calendar: false },
   lastPhotoScan: 0,
+  lastCalendarScan: 0,
 });
 
 type Listener = (s: CaptureState) => void;
@@ -69,13 +73,14 @@ function update(next: Partial<CaptureState>) {
 }
 
 export const setConsent = (given: boolean) =>
-  update({ consentAsked: true, consentGiven: given, ...(given ? {} : { sources: { location: false, photos: false } }) });
+  update({ consentAsked: true, consentGiven: given, ...(given ? {} : { sources: { location: false, photos: false, calendar: false } }) });
 export const setPauseAll = (v: boolean) => update({ pauseAll: v });
-export const setSourceEnabled = (src: 'location' | 'photos', v: boolean) =>
+export const setSourceEnabled = (src: 'location' | 'photos' | 'calendar', v: boolean) =>
   update({ sources: { ...state.sources, [src]: v } });
 export const setLastPhotoScan = (ts: number) => update({ lastPhotoScan: ts });
+export const setLastCalendarScan = (ts: number) => update({ lastCalendarScan: ts });
 
 /** Effective enablement: consent AND toggle AND not paused. */
-export function isCaptureActive(src: 'location' | 'photos'): boolean {
+export function isCaptureActive(src: 'location' | 'photos' | 'calendar'): boolean {
   return state.consentGiven && !state.pauseAll && state.sources[src];
 }

@@ -18,6 +18,8 @@ import {
   reconcileLocationCapture,
 } from '../capture/locationCapture';
 import { scanNewPhotos, reconcilePhotoScan } from '../capture/photoScan';
+import { scanCalendar } from '../capture/calendarScan';
+import * as Calendar from 'expo-calendar/legacy';
 import { setupNotificationControl, syncControlNotification } from '../capture/notificationControl';
 import * as MediaLibrary from 'expo-media-library/legacy';
 import * as Notifications from 'expo-notifications';
@@ -112,6 +114,30 @@ export function CaptureSection() {
     } finally {
       setBusy(false);
       refreshPerms();
+    }
+  };
+
+  const toggleCalendar = async (v: boolean) => {
+    setBusy(true);
+    try {
+      if (v) {
+        const p = await Calendar.requestCalendarPermissionsAsync();
+        if (!p.granted) {
+          setScanMsg('Calendar permission not granted. Calendar import stays off.');
+          setSourceEnabled('calendar', false);
+          return;
+        }
+        setSourceEnabled('calendar', true);
+        const r = await scanCalendar();
+        setScanMsg(r.scanned ? `Calendar: ${r.added} entr${r.added === 1 ? 'y' : 'ies'} from the last 30 days imported.` : 'Calendar scan did not run.');
+      } else {
+        setSourceEnabled('calendar', false);
+      }
+    } catch (e) {
+      setScanMsg('Calendar import failed. Nothing was changed.');
+      setSourceEnabled('calendar', false);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -235,8 +261,8 @@ export function CaptureSection() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.name}>New photos</Text>
                 <Text style={styles.meta}>
-                  Imports new photos since the last scan (name, time, GPS if the photo has it).
-                  Images stay in your library; only the record appears here. Scans on app open and
+                  Imports new photos and screenshots since the last scan (name, time, GPS if the photo has it).
+                  Pictures are not analysed. Images stay in your library; only the record appears here. The first scan takes the newest 60. Scans on app open and
                   in the background when the OS allows it.
                 </Text>
               </View>
@@ -263,6 +289,38 @@ export function CaptureSection() {
             {state.lastPhotoScan ? (
               <Text style={styles.meta}>
                 Last scan: {new Date(state.lastPhotoScan).toLocaleString('en-IN')}
+              </Text>
+            ) : null}
+
+            <View style={styles.divider} />
+
+            <View style={styles.row}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.name}>Calendar</Text>
+                <Text style={styles.meta}>
+                  Reads entries from your phone calendar for the last 30 days (title, time, place text).
+                  Read-only: LifeCache never changes your calendar, and notes and guest lists are not read.
+                  Imports again on app open.
+                </Text>
+              </View>
+              <View style={{ alignItems: 'flex-end', gap: 6 }}>
+                <Badge
+                  label={state.sources.calendar ? (state.pauseAll ? 'PAUSED' : 'ON') : 'OFF'}
+                  color={state.sources.calendar && !state.pauseAll ? theme.evidence : theme.inferred}
+                  filled={state.sources.calendar && !state.pauseAll}
+                />
+                <Switch
+                  accessibilityLabel="Calendar import"
+                  accessibilityState={{ checked: state.sources.calendar }}
+                  value={state.sources.calendar}
+                  disabled={busy || state.pauseAll}
+                  onValueChange={toggleCalendar}
+                />
+              </View>
+            </View>
+            {state.lastCalendarScan ? (
+              <Text style={styles.meta}>
+                Last calendar scan: {new Date(state.lastCalendarScan).toLocaleString('en-IN')}
               </Text>
             ) : null}
             {scanMsg ? <Text style={styles.msg}>{scanMsg}</Text> : null}
