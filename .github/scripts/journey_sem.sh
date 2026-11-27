@@ -297,7 +297,16 @@ ask_q(){
   [ -n "${XY:-}" ] && adb shell input tap $XY; sleep 1
   adb shell input keyevent KEYCODE_MOVE_END
   adb shell input keyevent $(printf '67 %.0s' $(seq 1 70)) </dev/null
-  adb shell input text "$(echo "$2" | sed 's/ /%s/g')" </dev/null; sleep 1
+  # Long single-call typing was observed to drop characters past about 25 (the exact-text assert caught it),
+  # so type in chunks of at most 16 characters with a short pause between them.
+  CH=""
+  for W in $2; do
+    W="${W//\?/}"
+    if [ $((${#CH} + ${#W} + 1)) -gt 16 ] && [ -n "$CH" ]; then
+      adb shell input text "$(echo "$CH" | sed 's/ /%s/g')%s" </dev/null; sleep 0.6; CH="$W"
+    else CH="${CH:+$CH }$W"; fi
+  done
+  [ -n "$CH" ] && { adb shell input text "$(echo "$CH" | sed 's/ /%s/g')" </dev/null; sleep 1; }
   adb shell input keyevent KEYCODE_ENTER
   sleep 2; kbd_off
   for i in $(seq 1 30); do
