@@ -87,19 +87,29 @@ export function cancelGeneration(): void {
 
 const GEN_PARAMS = { n_predict: 260, temperature: 0.2, top_p: 0.9 };
 
-let inflight = false;
+let inflight: { key: string; p: Promise<GenResult> } | null = null;
+let queueTail: Promise<unknown> = Promise.resolve();
 
-async function generate(system: string, user: string, truncated: boolean, recordCount: number): Promise<GenResult> {
-  if (inflight) {
-    console.warn('[LC-AI] rejected: a generation is already running');
-    throw new Error('A generation is already running. Cancel it or wait for it to finish.');
+/**
+ * One generation at a time (the native context is single-threaded). The same
+ * prompt asked twice shares one run; a different prompt waits its turn
+ * instead of failing with "already running".
+ */
+function generate(system: string, user: string, truncated: boolean, recordCount: number): Promise<GenResult> {
+  const key = `${system}\u0000${user}`;
+  if (inflight && inflight.key === key) {
+    console.warn('[LC-AI] same prompt already running: sharing its result');
+    return inflight.p;
   }
-  inflight = true;
-  try {
-    return await generateInner(system, user, truncated, recordCount);
-  } finally {
-    inflight = false;
-  }
+  const run = queueTail.then(() => generateInner(system, user, truncated, recordCount));
+  queueTail = run.catch(() => undefined);
+  const entry = { key, p: run };
+  inflight = entry;
+  const clear = () => {
+    if (inflight === entry) inflight = null;
+  };
+  run.then(clear, clear);
+  return run;
 }
 
 async function generateInner(system: string, user: string, truncated: boolean, recordCount: number): Promise<GenResult> {
