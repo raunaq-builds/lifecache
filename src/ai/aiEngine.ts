@@ -4,7 +4,7 @@
  * falls back to the labeled rule engine when the model is absent.
  */
 import { Signal } from '../types';
-import { MAX_CONTEXT_RECORDS, buildAskPrompt, buildRecapPrompt, validateAnswer } from '../engine/aiPrompt';
+import { MAX_CONTEXT_RECORDS, buildAskPrompt, buildRecapPrompt, validateAnswer, wantsWholeDay } from '../engine/aiPrompt';
 import { getModelStatus, modelPath, MODEL } from './modelManager';
 
 export type EngineState = 'absent' | 'idle' | 'loading' | 'busy' | 'error';
@@ -164,7 +164,7 @@ export async function generateAskAnswer(question: string, records: Signal[], now
   const p = buildAskPrompt(question, records, now);
   const used = [...records].sort((a, b) => a.timestamp - b.timestamp).slice(-MAX_CONTEXT_RECORDS);
   return generate(p.system, p.user, p.truncated, p.recordCount, (text, capped) => {
-    const v = validateAnswer(text, used, { capped, mode: 'sentences' });
+    const v = validateAnswer(text, used, { capped, mode: 'sentences', coverage: wantsWholeDay(question) });
     return v.ok ? null : (v.reason ?? 'failed');
   });
 }
@@ -173,7 +173,7 @@ export async function generateRecap(dayLabel: string, records: Signal[], now: nu
   const p = buildRecapPrompt(dayLabel, records, now);
   const used = [...records].sort((a, b) => a.timestamp - b.timestamp).slice(0, MAX_CONTEXT_RECORDS);
   return generate(p.system, p.user, p.truncated, p.recordCount, (text, capped) => {
-    const v = validateAnswer(text, used, { capped, mode: 'sentences' });
+    const v = validateAnswer(text, used, { capped, mode: 'sentences', coverage: true });
     return v.ok ? null : (v.reason ?? 'failed');
   });
 }

@@ -108,10 +108,17 @@ const words = (s: string) =>
  * (list mode) a line that carries several times or whose words do not match
  * a record at that time. A rejected answer is never shown as the AI answer.
  */
+/** Whole-day / overview intent (needs coverage) vs a focused question about one event. Heuristic. */
+export function wantsWholeDay(q: string): boolean {
+  const s = q.toLowerCase();
+  if (/\b(garage|photo|voice|text|call|who|when did|what time|bonnet|hotel|eat|lunch|how long|how far)\b/.test(s)) return false;
+  return /\b(where was i|what happened|how was|summar|recap|trip|journey|timeline|my day|whole day|that day)\b/.test(s) || /\bon \d{1,2}\s?[a-z]{3}/.test(s);
+}
+
 export function validateAnswer(
   text: string,
   records: Signal[],
-  opts: { capped: boolean; mode: 'list' | 'sentences' },
+  opts: { capped: boolean; mode: 'list' | 'sentences'; coverage?: boolean },
 ): Validation {
   if (opts.capped) return { ok: false, reason: 'the answer was cut off at the length limit' };
   const t = text.trim();
@@ -129,7 +136,7 @@ export function validateAnswer(
   for (const s of records) {
     const k = normTime(fmtTimeZ(s.timestamp, zoneOf(s) ?? deviceZone()));
     const arr = byTimeFull.get(k) ?? [];
-    arr.push(new Set(words(`${s.title} ${s.place ?? ''}`)));
+    { const tw = words(s.title).filter((w) => !STOP.has(w)); arr.push(new Set(tw.length ? tw : words(s.place ?? ''))); }
     byTimeFull.set(k, arr);
   }
   // Entity check: every capitalised word and every token with a digit must
@@ -144,7 +151,7 @@ export function validateAnswer(
         .match(/[a-z0-9]+/g) ?? [],
     );
     // Coverage: a day summary must reach the end of the records, not stop at the first place.
-    {
+    if (opts.coverage) {
       const said = new Set((t.match(TIME_RE) ?? []).map((x) => normTime(x.replace(/\.$/, ''))));
       const keys = [...byTimeFull.keys()];
       const need = Math.min(4, keys.length);
