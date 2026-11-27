@@ -88,6 +88,7 @@ jobs:
           api-level: 33
           arch: x86_64
           target: ${{ inputs.image_target }}
+          emulator-boot-timeout: 1500
           profile: pixel_6
           force-avd-creation: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 4096
