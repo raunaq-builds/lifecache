@@ -456,7 +456,7 @@ data_top
     sleep 2; dump
   done
   shot r35c_shade_before_resume.png
-  if grep -q 'text="Resume' "$OUT/ui.xml" && tap "Resume"; then
+  if grep -q 'text="Resume' "$OUT/ui.xml" && tap "Resume (opens app)"; then
     inject_loc 77.3000 28.7000
     adb shell log -p i -t LCTEST resume-tapped
     sleep 6
