@@ -21,7 +21,7 @@ import { CaptureSection } from '../components/CaptureSection';
 import * as Clipboard from 'expo-clipboard';
 
 const MAPPING: { need: string; how: string }[] = [
-  { need: 'Multimodal data ingestion', how: 'Automatic, opt-in: location, photos and screenshots (name, time, GPS; pictures are not analysed), phone calendar entries (read calls only; Android's prompt also lists write access because of the library). By hand or import: voice notes, documents, messages, app activity, any record. Messages and app activity are not read automatically.' },
+  { need: 'Multimodal data ingestion', how: 'Automatic, opt-in: location, photos and screenshots (name, time, GPS; pictures are not analysed), phone calendar entries (read calls only; the Android prompt also lists write access because of the library). By hand or import: voice notes, documents, messages, app activity, any record. Messages and app activity are not read automatically.' },
   { need: 'Temporal event alignment', how: 'All records sit on one timeline, grouped by day in their own time zone.' },
   { need: 'Event clustering', how: 'Time-gap and location-distance clustering groups records into events.' },
   { need: 'Evidence confidence', how: 'Each event shows how many different kinds of records support it, and drops to "disputed" when a conflict touches it. This is agreement between record kinds, not proof they are independent.' },
