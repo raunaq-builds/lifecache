@@ -81,3 +81,13 @@ test('date labels are zone-relative and zone name is readable', () => {
   assert.ok(['IST', 'GMT+5:30'].includes(zoneShort(CHECKOUT, IST)), 'readable zone label');
   assert.ok(DAY_MS === 86400000);
 });
+
+test('Today/Yesterday are relative to the phone date for every zone (one rule)', () => {
+  // 28 Nov 04:20 IST == 27 Nov 22:50 UTC. Entry on 27 Nov wall date in IST.
+  const now = new Date('2026-11-28T04:20:00+05:30').getTime();
+  const entry = new Date('2026-11-27T02:20:00+05:30').getTime();
+  const a = fmtDateLabelZ(entry, now, IST);
+  const b = fmtDateLabelZ(entry, now, 'Asia/Kolkata');
+  assert.equal(a, b);
+  assert.ok(/^(Today|Yesterday) · /.test(a), a);
+});

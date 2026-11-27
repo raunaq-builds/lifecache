@@ -127,10 +127,19 @@ function dateFmt(tz: string): Intl.DateTimeFormat {
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** 'Today · Sun, 22 Nov' style label, relative to today *in that zone*. */
+/**
+ * 'Today · Sun, 22 Nov' style label. Rule: the calendar date shown is the day's
+ * own date in its own zone `tz`; "Today"/"Yesterday" mean relative to the date
+ * on THIS phone right now (device zone). One rule on every screen, so the same
+ * date never reads "Today" on one screen and "Yesterday" on another.
+ */
 export function fmtDateLabelZ(ts: number, now: number, tz: string): string {
   const base = dateFmt(tz).format(ts);
-  const dayIdx = Math.round((dayStartInZone(ts, tz) - dayStartInZone(now, tz)) / DAY_MS);
+  const civil = (k: string) => {
+    const [y, m, d] = k.split('-').map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+  const dayIdx = Math.round((civil(dayKeyInZone(ts, tz)) - civil(dayKeyInZone(now, deviceZone()))) / DAY_MS);
   if (dayIdx === 0) return `Today · ${base}`;
   if (dayIdx === -1) return `Yesterday · ${base}`;
   return base;

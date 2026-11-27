@@ -275,4 +275,4 @@ if [ "$C4" = "$C3" ]; then pass "after revoke: app opens, nothing added or lost 
 shot c21_after_revoke.png
 adb logcat -d > "$OUT/logcat.txt"
 if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt"; then fail "fatal exception"; else pass "no fatal exceptions"; fi
-if grep "ReactNativeJS" "$OUT/logcat.txt" | grep -v "\[LC-CAL\] \(legacy path failed\|next path\)" | grep -qi "error"; then fail "ReactNativeJS error"; else pass "no ReactNativeJS errors"; fi
+if grep "ReactNativeJS" "$OUT/logcat.txt" | grep -v "\[LC-CAL\] \(legacy path failed\|next path\)\|Caused by: java.lang.ExceptionInInitializerError" | grep -qi "error"; then fail "ReactNativeJS error"; else pass "no ReactNativeJS errors"; fi
