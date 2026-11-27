@@ -210,6 +210,10 @@ adb push .github/fixtures/Screenshot_LCTEST.png /sdcard/Pictures/Screenshots/Scr
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/LCTEST_gps_photo.jpg >/dev/null
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/Screenshots/Screenshot_LCTEST.png >/dev/null
 sleep 4
+echo "MEDIASTORE query (fixtures indexed?):" | tee -a "$RES"
+adb shell "content query --uri content://media/external/images/media --projection _display_name:date_added:date_taken:relative_path" | tr -d '\r' | grep -E "LCTEST" | tee -a "$RES" || echo "MEDIASTORE: no LCTEST rows" | tee -a "$RES"
+MS=$(adb shell "content query --uri content://media/external/images/media --projection _display_name" | tr -d '\r' | grep -c LCTEST || true)
+echo "MEDIASTORE fixture rows: $MS" | tee -a "$RES"
 
 dump; if has "Scan now"; then :; else adb shell input swipe 540 1500 540 900; sleep 2; fi
 tap "Scan now" && sleep 10
