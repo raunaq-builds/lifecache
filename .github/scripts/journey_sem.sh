@@ -297,7 +297,7 @@ ask_q(){
   [ -n "${XY:-}" ] && adb shell input tap $XY; sleep 1
   adb shell input keyevent KEYCODE_MOVE_END
   for k in $(seq 1 90); do adb shell input keyevent KEYCODE_DEL; done
-  for w in $2; do adb shell input text "$w" </dev/null; adb shell input keyevent KEYCODE_SPACE </dev/null; done; sleep 1
+  adb shell input text "$(echo "$2" | sed 's/ /%s/g')" </dev/null; sleep 1
   adb shell input keyevent KEYCODE_ENTER
   sleep 2; kbd_off
   for i in $(seq 1 30); do
@@ -306,6 +306,7 @@ ask_q(){
     sleep 3
   done
   shot "q_$1.png"
+  if has "$2"; then pass "typed exactly: $2"; else fail "typed query not exact on screen: $2"; fi
   python3 - "$1" "$2" <<'PYEOF'
 import re,sys
 xml=open('evidence/ui.xml',encoding='utf-8',errors='replace').read()
@@ -339,14 +340,14 @@ if tap_scroll "Download search model"; then
   shot s00_ask_ready.png
   say "UI answers for selected questions (dev, fresh and untouched, including known failures)"
   n=0
-  adb shell "screenrecord --time-limit 180 --bit-rate 2000000 /sdcard/sem_demo.mp4" </dev/null >/dev/null 2>&1 &
+  ( for k in 1 2 3 4 5; do adb shell "screenrecord --time-limit 170 --bit-rate 1500000 /sdcard/sem_demo_$k.mp4" </dev/null >/dev/null 2>&1; done ) &
   REC_PID=$!
   while IFS= read -r q <&3; do
     [ -z "$q" ] && continue
     n=$((n+1)); ask_q "$(printf '%02d' $n)" "$q" </dev/null
   done 3< .github/scripts/sem_ui_questions.txt
-  wait $REC_PID 2>/dev/null || true; sleep 1
-  adb pull /sdcard/sem_demo.mp4 evidence/sem_demo.mp4 >/dev/null 2>&1 || true
+  kill $REC_PID 2>/dev/null || true; adb shell pkill -2 screenrecord </dev/null 2>/dev/null || true; sleep 3
+  for k in 1 2 3 4 5; do adb pull /sdcard/sem_demo_$k.mp4 evidence/sem_demo_$k.mp4 >/dev/null 2>&1 || true; done
   say "full batch in one session (hook: lcsembatch)"
   XY=$(dump; find_node "What happened during the garage stop") || true
   [ -n "${XY:-}" ] && adb shell input tap $XY; sleep 1
