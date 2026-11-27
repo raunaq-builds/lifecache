@@ -32,26 +32,7 @@ jobs:
           LC_KS_B64: ${{ secrets.LC_KS_B64 }}
         run: |
           echo "$LC_KS_B64" | base64 -d > android/app/release.jks
-          python3 - <<'PY'
-          import re
-          p='android/app/build.gradle'
-          s=open(p).read()
-          sc='''    signingConfigs {
-        release {
-            storeFile file("release.jks")
-            storePassword System.getenv("LC_KS_PASS")
-            keyAlias System.getenv("LC_KS_ALIAS")
-            keyPassword System.getenv("LC_KEY_PASS")
-        }
-'''
-          s=s.replace('    signingConfigs {\n',sc,1)
-          # release buildType uses release signing
-          i=s.index('buildTypes {')
-          j=s.index('release {',i)
-          k=s.index('signingConfig signingConfigs.debug',j)
-          s=s[:k]+'signingConfig signingConfigs.release'+s[k+len('signingConfig signingConfigs.debug'):]
-          open(p,'w').write(s)
-          PY
+          python3 .github/scripts/patch_signing.py
           grep -n "signingConfig" android/app/build.gradle | sed 's/password.*/<hidden>/I'
       - name: Build release APK (arm64-v8a + x86_64)
         env:
