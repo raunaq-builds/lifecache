@@ -386,6 +386,7 @@ if [ -n "${ASKBOX_XY:-}" ]; then
   adb shell input keyevent KEYCODE_ENTER
   sleep 3
   kbd_off
+  shot r40_unknown_before_generate.png
   if tap_retry "Generate AI answer"; then
     U_OK=0
     for i in $(seq 1 24); do
