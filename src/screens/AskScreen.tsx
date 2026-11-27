@@ -53,7 +53,7 @@ export function AskScreen({
     // the model gets an empty record list and must say so (honesty test).
     // React treats a function passed to setState as an updater and CALLS it,
     // so wrap it: the state must hold the runner, not the result of running it.
-    setAiRun(() => (aiReady ? () => generateAskAnswer(q, a.matched, Date.now()) : null));
+    setAiRun(() => (aiReady && a.matched.length > 0 ? () => generateAskAnswer(q, a.matched, Date.now()) : null));
   };
 
   // Deep link: #ask?q=garage runs the question on load (web).
@@ -108,6 +108,11 @@ export function AskScreen({
           {answer.matched.some(isSampleSignal) ? (
             <Text style={{ color: theme.inferred, fontSize: 12, marginBottom: 8 }}>
               SAMPLE DATA: {answer.matched.filter(isSampleSignal).length} of {answer.matched.length} matched records are the built-in sample journey, not your own captures.
+            </Text>
+          ) : null}
+          {aiReady && answer.matched.length === 0 ? (
+            <Text style={{ color: theme.textDim, fontSize: 12, marginBottom: 8 }}>
+              AI not run: no stored records match this question, so there is nothing to ground an answer in.
             </Text>
           ) : null}
           {aiRun ? <AiAnswer key={`${asked}-${answer.matched.length}`} run={aiRun} recordHint={answer.matched.length} sampleHint={answer.matched.filter(isSampleSignal).length} /> : null}

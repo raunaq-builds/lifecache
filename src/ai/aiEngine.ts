@@ -147,7 +147,7 @@ async function generateInner(system: string, user: string, truncated: boolean, r
     const capped = streamed >= GEN_PARAMS.n_predict - 1 || (res as { stopped_limit?: number }).stopped_limit === 1;
     const bad = check ? check(outText, capped) : null;
     if (bad) {
-      console.warn(`[LC-AI] rejected by fact check: ${bad}`);
+      console.warn(`[LC-AI] rejected by fact check: ${bad} | text=${outText.slice(0, 240).replace(/\s+/g, ' ')}`);
       throw new Error(`The on-device model's answer failed the check against your records (${bad}), so it is not shown. The evidence below is still accurate.`);
     }
     return { text: outText, tokensPerSec: tps, ms, truncatedInput: truncated, recordCount };
@@ -164,7 +164,7 @@ export async function generateAskAnswer(question: string, records: Signal[], now
   const p = buildAskPrompt(question, records, now);
   const used = [...records].sort((a, b) => a.timestamp - b.timestamp).slice(-MAX_CONTEXT_RECORDS);
   return generate(p.system, p.user, p.truncated, p.recordCount, (text, capped) => {
-    const v = validateAnswer(text, used, { capped, mode: 'list' });
+    const v = validateAnswer(text, used, { capped, mode: 'sentences' });
     return v.ok ? null : (v.reason ?? 'failed');
   });
 }

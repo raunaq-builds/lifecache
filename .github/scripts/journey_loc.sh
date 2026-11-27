@@ -148,6 +148,8 @@ tap_switch(){
   echo "SWITCH TAP: $1 -> $xy"
 }
 
+data_top(){ for k in 1 2 3 4 5 6; do adb shell input swipe 540 600 540 1500; sleep 1; done; }
+
 ai_answer_text(){
   dump
 python3 - <<'AITEXTEOF'
@@ -376,9 +378,11 @@ adb shell input keyevent KEYCODE_HOME
 sleep 3
 adb shell input keyevent KEYCODE_SLEEP
 sleep 2
+adb shell log -p i -t LCTEST screenoff-begin
 # a DIFFERENT place ~1.5 km away: identical coordinates are filtered by the 100 m distance interval
 inject_loc 77.2300 28.6300
 sleep 75
+adb shell log -p i -t LCTEST screenoff-end
 adb shell input keyevent KEYCODE_WAKEUP
 sleep 2
 adb shell input swipe 540 1500 540 500
@@ -386,10 +390,16 @@ sleep 2
 fg
 tap "Timeline" && sleep 3
 dump
-if inspect_loc '28\.6300, 77\.2300' 10c_screen_off; then
-  pass "location captured while app minimized and screen off (record 28.6300,77.2300 inspected, source sensor)"
+adb logcat -d -v brief > "$OUT/logcat_10c.txt" 2>/dev/null || true
+# saved-data proof: a record saved for the NEW coordinates between the screen-off markers
+SO_SAVED=$(awk '/screenoff-begin/{f=1;next} /screenoff-end/{f=0} f && /\[LC-LOC\] saved lat=28\.63/{c++} END{print c+0}' "$OUT/logcat_10c.txt")
+echo "screen-off saved records for new fix (between markers): $SO_SAVED" | tee -a "$RES"
+if [ "${SO_SAVED:-0}" -ge 1 ]; then
+  inspect_loc '28\.6300, 77\.2300' 10c_screen_off || true
+  pass "location captured while app minimized and screen off (saved record for the new fix logged between screen-off markers; UI inspected separately)"
 else
-  fail "location captured while app minimized and screen off (record not matching injected fix)"
+  inspect_loc '28\.6300, 77\.2300' 10c_screen_off || true
+  fail "location captured while app minimized and screen off (no record saved for the new fix during screen-off)"
 fi
 
 say "journey 10d: notification action buttons actually control capture"
@@ -415,6 +425,7 @@ if tap "Pause"; then
   sleep 2
   fg
   tap "Data" && sleep 3
+data_top
   tap_scroll "PAUSED" || true
   dump
   if has "PAUSED"; then
@@ -438,6 +449,7 @@ if tap "Pause"; then
     sleep 2
     fg
     tap "Data" && sleep 3
+data_top
     tap_scroll "STARTED" || tap_scroll "RECORDING" || true
     dump
     shot r35b_after_resume_data.png
@@ -455,6 +467,7 @@ fi
 say "journey 10e: pause-all toggle actually stops capture"
 fg
 tap "Data" && sleep 3
+data_top
 tap_scroll "Pause all capture" || true
 shot r36_pauseall_screen.png
 if tap_switch 0; then

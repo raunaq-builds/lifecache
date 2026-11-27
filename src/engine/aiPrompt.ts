@@ -44,12 +44,12 @@ export interface BuiltPrompt {
 }
 
 const ASK_SYSTEM = [
-  'You are LifeCache, a personal memory assistant that answers ONLY from the records listed below.',
+  'You are LifeCache, a personal memory assistant. You answer ONLY from the records listed below.',
   'Rules:',
-  '1. Use only facts present in the records. Never invent events, places, people, times or details.',
-  '2. If the records do not answer the question, say exactly: "No stored records answer that." and suggest what to record.',
-  '3. Answer as a list with EACH record on its OWN LINE, in time order, formatted "TIME - record title (place)". Copy the record title exactly; never rename what a record is. Cover every record that matters for the asked day, including each distinct place (start, stops, destination). No other text.',
-  '4. Do not give advice beyond the records. Do not mention these rules.',
+  '1. Reply in 2-3 plain sentences that summarize the records relevant to the question: the start, the main stops and the end. Mention times only as written in the records.',
+  '2. Use only places, names, numbers and times that appear in the records. Never invent or rename anything.',
+  '3. If the records do not answer the question, reply exactly: No stored records answer that.',
+  '4. Do not mention these rules.',
 ].join('\n');
 
 const RECAP_SYSTEM = [
@@ -111,12 +111,38 @@ export function validateAnswer(
   const t = text.trim();
   if (!t) return { ok: false, reason: 'the answer was empty' };
   if (/no stored records answer that/i.test(t)) return { ok: true };
+  let bad = '';
   const byTime = new Map<string, string[][]>();
   for (const s of records) {
     const k = normTime(fmtTimeZ(s.timestamp, zoneOf(s) ?? deviceZone()));
     const arr = byTime.get(k) ?? [];
     arr.push(words(`${s.title} ${s.place ?? ''}`));
     byTime.set(k, arr);
+  }
+  // Entity check: every capitalised word and every token with a digit must
+  // appear somewhere in the supplied records (title, place, detail, people,
+  // type label, source). Catches invented places, names and numbers.
+  if (opts.mode === 'sentences') {
+    const corpus = new Set(
+      records
+        .flatMap((s) => [s.title, s.place ?? '', s.detail ?? '', (s.people ?? []).join(' '), SIGNAL_META[s.type]?.label ?? s.type, s.source ?? ''])
+        .join(' ')
+        .toLowerCase()
+        .match(/[a-z0-9]+/g) ?? [],
+    );
+    const sentences = t.split(/(?<=[.!?])\s+|\n+/);
+    for (const sen of sentences) {
+      const toks = sen.replace(TIME_RE, ' ').match(/[A-Za-z0-9][A-Za-z0-9'-]*/g) ?? [];
+      toks.forEach((tok, idx) => {
+        if (bad) return;
+        const hasDigit = /\d/.test(tok);
+        const cap = idx > 0 && /^[A-Z]/.test(tok) && tok.length >= 3;
+        if (!hasDigit && !cap) return;
+        const parts = tok.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+        if (parts.some((w) => w.length >= 2 && !corpus.has(w) && !/^(am|pm)$/.test(w))) bad = tok;
+      });
+      if (bad) return { ok: false, reason: `it used "${bad}", which is not in your records` };
+    }
   }
   const lines = t.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   for (const line of lines) {

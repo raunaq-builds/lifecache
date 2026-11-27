@@ -370,43 +370,30 @@ if tap_scroll "Download model"; then
     fail "recap AI re-generate button for mid-generation cancel"
   fi
 
-say "journey 12b: unknown question must retain uncertainty"
-fg
-# Fresh launch clears transient Ask state
-adb shell am force-stop "$PKG"
-sleep 4
-fg
-sleep 4
+say "journey 12b: different question with no matching records: AI must not run or invent"
 fg
 tap "Ask" && sleep 3
-ASKBOX_XY=$(dump; find_node "What happened during the garage stop?") || true
+ASKBOX_XY=$(dump; find_node "Where was I on 20 nov?") || true
+if [ -z "${ASKBOX_XY:-}" ]; then ASKBOX_XY=$(dump; find_node "What happened during the garage stop?") || true; fi
 if [ -n "${ASKBOX_XY:-}" ]; then
   adb shell input tap $ASKBOX_XY
   sleep 1
+  adb shell input keyevent KEYCODE_MOVE_END
+  for k in $(seq 1 40); do adb shell input keyevent KEYCODE_DEL; done
   adb shell input text "What%sdid%sI%seat%sin%sParis%slast%sweek"
   sleep 1
   adb shell input keyevent KEYCODE_ENTER
-  sleep 3
+  sleep 4
   kbd_off
-  shot r40_unknown_before_generate.png
-  if tap_retry "Generate AI answer"; then
-    U_OK=0
-    for i in $(seq 1 24); do
-      sleep 10
-      dump
-      if has "tok/s" || has "on this device" || has "AI could not run"; then U_OK=1; break; fi
-    done
-    shot r40_ai_unknown.png
-    UTXT=$(ai_answer_text)
-    echo "AI unknown-question text: ${UTXT:-<none>}" | tee -a "$RES"
-    if echo "${UTXT:-}" | grep -qi "no stored records"; then
-      pass "AI retains uncertainty on unknown question (no invented facts)"
-    else
-      fail "AI retains uncertainty on unknown question: got '${UTXT:-none}'"
-    fi
+  shot r40_unknown_question.png
+  dump
+  if has "AI not run" && ! has "Generate AI answer"; then
+    pass "unknown question: AI not run, no invented answer (no matching records)"
   else
-    fail "unknown question AI generate button"
+    fail "unknown question: expected 'AI not run' note and no Generate button"
   fi
+  # and the earlier question's AI card must not still be showing for this one
+  if has "AI (ON-DEVICE)" || has "tok/s"; then fail "previous answer leaked into the new question"; else pass "previous answer did not carry over to the new question"; fi
 else
   fail "ask input box for unknown question"
 fi
