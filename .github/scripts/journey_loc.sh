@@ -376,8 +376,9 @@ adb shell input keyevent KEYCODE_HOME
 sleep 3
 adb shell input keyevent KEYCODE_SLEEP
 sleep 2
-inject_loc 77.2190 28.6239
-sleep 25
+# a DIFFERENT place ~1.5 km away: identical coordinates are filtered by the 100 m distance interval
+inject_loc 77.2300 28.6300
+sleep 75
 adb shell input keyevent KEYCODE_WAKEUP
 sleep 2
 adb shell input swipe 540 1500 540 500
@@ -385,8 +386,8 @@ sleep 2
 fg
 tap "Timeline" && sleep 3
 dump
-if inspect_loc '28\.6239, 77\.2190' 10c_screen_off; then
-  pass "location captured while app minimized and screen off (record 28.6239,77.2190 inspected, source sensor)"
+if inspect_loc '28\.6300, 77\.2300' 10c_screen_off; then
+  pass "location captured while app minimized and screen off (record 28.6300,77.2300 inspected, source sensor)"
 else
   fail "location captured while app minimized and screen off (record not matching injected fix)"
 fi
