@@ -21,7 +21,7 @@ jobs:
       - name: Free disk space (previous run died with No space left on device)
         run: |
           df -h / | tail -1
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/ndk/2* /usr/local/.ghcup "$AGENT_TOOLSDIRECTORY" || true
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/.ghcup "$AGENT_TOOLSDIRECTORY" || true
           sudo docker image prune -af >/dev/null 2>&1 || true
           df -h / | tail -1
       - uses: actions/checkout@v4
