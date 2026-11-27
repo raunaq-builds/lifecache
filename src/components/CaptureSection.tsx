@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { store } from '../store';
 import { View, Text, StyleSheet, Pressable, Switch, Platform } from 'react-native';
 import { theme } from '../theme';
 import { Card, SectionLabel, Badge } from './ui';
@@ -33,6 +34,22 @@ export function CaptureSection() {
   const [locRunning, setLocRunning] = useState(false);
   const [scanMsg, setScanMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [lastFix, setLastFix] = useState<number | null>(null);
+
+  useEffect(() => {
+    const calc = () => {
+      let m: number | null = null;
+      for (const s of store.all) {
+        if (s.type === 'location' && s.source === 'sensor' && (m === null || s.timestamp > m)) m = s.timestamp;
+      }
+      setLastFix(m);
+    };
+    calc();
+    const un = store.subscribe(calc);
+    return () => {
+      un();
+    };
+  }, []);
 
   const refreshPerms = async () => {
     setLocPerm(await hasLocationPermission().catch(() => false));
@@ -129,13 +146,20 @@ export function CaptureSection() {
     setBusy(false);
   };
 
+  // RECORDING only when a real fix has been saved. A started service alone is
+  // not capture: the OS may deliver nothing (no signal, battery saver).
   const locStatus = !state.sources.location
     ? 'OFF'
     : locRunning
-      ? 'RECORDING'
+      ? lastFix
+        ? 'RECORDING'
+        : 'STARTED, NO FIX YET'
       : state.pauseAll
         ? 'PAUSED'
         : 'NOT RUNNING';
+  const locDetail = lastFix
+    ? `Last saved fix: ${new Date(lastFix).toLocaleString()}`
+    : 'No location fix saved yet.';
 
   return (
     <View>
@@ -177,14 +201,14 @@ export function CaptureSection() {
                 <Text style={styles.name}>Location</Text>
                 <Text style={styles.meta}>
                   Records where you were, in the background. Needs system "Allow all the time".
-                  Status reflects the real service: {locStatus}.
+                  Status: {locStatus}. {locDetail}
                 </Text>
               </View>
               <View style={{ alignItems: 'flex-end', gap: 6 }}>
                 <Badge
                   label={locStatus}
-                  color={locRunning && state.sources.location && !state.pauseAll ? theme.evidence : theme.inferred}
-                  filled={locRunning && state.sources.location && !state.pauseAll}
+                  color={locStatus === 'RECORDING' && !state.pauseAll ? theme.evidence : theme.inferred}
+                  filled={locStatus === 'RECORDING' && !state.pauseAll}
                 />
                 <Switch
                   accessibilityLabel="Location capture"

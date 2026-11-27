@@ -594,7 +594,7 @@ say "journey 10b: turn location capture on, verify real FGS + records"
 if tap_switch 1; then
   sleep 6
   dump
-  if has "RECORDING" || has "NOT RUNNING"; then
+  if has "RECORDING" || has "STARTED" || has "NOT RUNNING"; then
     pass "location status reflects real service state"
   else
     fail "location status reflects real service state"
@@ -685,9 +685,9 @@ if tap "Pause"; then
     sleep 2
     fg
     tap "Data" && sleep 3
-    tap_scroll "RECORDING" || true
+    tap_scroll "STARTED" || tap_scroll "RECORDING" || true
     dump
-    if has "RECORDING"; then pass "notification Resume button actually resumed capture"; else fail "notification Resume button actually resumed capture"; fi
+    if has "RECORDING" || has "STARTED"; then pass "notification Resume button actually resumed capture"; else fail "notification Resume button actually resumed capture"; fi
   else
     shot r35_resume_miss.png
     fail "notification Resume button found"
