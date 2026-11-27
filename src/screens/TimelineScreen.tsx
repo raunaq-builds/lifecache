@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { hasSeenIntro, markIntroSeen } from '../onboarding';
-import { Signal, EventCluster } from '../types';
+import { Signal, EventCluster, Contradiction } from '../types';
 import { theme, radius, typeScale } from '../theme';
 import { clusterSignals } from '../engine/cluster';
 import { detectContradictions, inferGaps } from '../engine/inference';
+import { detectPlaceMismatches, eventConfidence, inferUnverifiedPlans } from '../engine/corroboration';
 import { dayKeyInZone, dayStartInZone, deviceZone, fmtDateLabelZ, fmtTimeZ, greetingFor, zoneOf, zoneShort } from '../engine/tz';
 import { buildDayItems } from '../engine/dayItems';
 import { Card } from '../components/ui';
@@ -44,8 +45,14 @@ export function TimelineScreen({
     () => signals.filter((s) => s.source !== 'inferred'),
     [signals],
   );
-  const contradictions = useMemo(() => detectContradictions(evidence), [evidence]);
-  const inferredAll = useMemo(() => inferGaps(evidence, now), [evidence, now]);
+  const contradictions = useMemo(
+    () => [...detectContradictions(evidence), ...detectPlaceMismatches(evidence)],
+    [evidence],
+  );
+  const inferredAll = useMemo(
+    () => [...inferGaps(evidence, now), ...inferUnverifiedPlans(evidence, now)],
+    [evidence, now],
+  );
 
   const days: DayView[] = useMemo(() => {
     // Group by calendar day in each record's own zone, so a Delhi trip
@@ -206,6 +213,7 @@ export function TimelineScreen({
                           ×{item.cluster.signals.length}
                         </Text>
                       </View>
+                      <ConfidenceLine cluster={item.cluster} contradictions={contradictions} />
                       {item.cluster.signals.map((s) => (
                         <SignalRow
                           key={s.id}
@@ -237,6 +245,25 @@ export function TimelineScreen({
       )}
       <View style={{ height: 48 }} />
     </ScrollView>
+  );
+}
+
+function ConfidenceLine({
+  cluster,
+  contradictions,
+}: {
+  cluster: EventCluster;
+  contradictions: Contradiction[];
+}) {
+  const c = eventConfidence(cluster, contradictions);
+  const color = c.disputed ? theme.warn : c.score >= 0.75 ? '#6EE7B7' : theme.textDim;
+  return (
+    <View style={{ marginBottom: 6 }} accessibilityLabel={`Event confidence ${Math.round(c.score * 100)} percent, ${c.label}. ${c.reasons.join(' ')}`}>
+      <Text style={{ color, fontSize: 12, fontWeight: '600' }}>
+        Event confidence {Math.round(c.score * 100)}% · {c.label}
+      </Text>
+      <Text style={{ color: theme.textFaint, fontSize: 12, marginTop: 2 }}>{c.reasons.join(' ')}</Text>
+    </View>
   );
 }
 

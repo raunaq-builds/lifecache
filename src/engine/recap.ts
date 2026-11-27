@@ -2,6 +2,7 @@ import { EventCluster, Signal } from '../types';
 import { dayKeyInZone, dayStartInZone, deviceZone, fmtTimeZ, zoneOf } from './tz';
 import { clusterSignals, haversineKm } from './cluster';
 import { inferGaps } from './inference';
+import { inferUnverifiedPlans } from './corroboration';
 
 export function dayStart(ts: number): number {
   const d = new Date(ts);
@@ -70,10 +71,8 @@ export function buildDayRecap(dayTs: number, all: Signal[], now: number, tz?: st
   const evidence = all.filter(
     (s) => s.source !== 'inferred' && dayKeyInZone(s.timestamp, zone) === key,
   );
-  const inferred = inferGaps(
-    all.filter((s) => s.source !== 'inferred'),
-    now,
-  ).filter((s) => dayKeyInZone(s.timestamp, zone) === key);
+  const allEvidence = all.filter((s) => s.source !== 'inferred');
+  const inferred = [...inferGaps(allEvidence, now), ...inferUnverifiedPlans(allEvidence, now)].filter((s) => dayKeyInZone(s.timestamp, zone) === key);
   const clusters = clusterSignals(evidence);
   const places = [...new Set(evidence.map((s) => s.place).filter(Boolean))] as string[];
   const km = distTravelledKm(evidence);

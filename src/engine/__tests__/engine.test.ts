@@ -136,3 +136,49 @@ test('query: relative days, weekend, day-of-month, Hinglish, synonyms', () => {
   assert.deepEqual(ids('When did the car break down?'), ['demo-005']);
   assert.deepEqual(ids('Did I visit the Taj Mahal?'), []);
 });
+
+import { detectPlaceMismatches, eventConfidence, inferUnverifiedPlans } from '../corroboration';
+
+test('confidence: more independent record types means higher confidence, disputes cap it', () => {
+  const t0 = new Date('2026-11-20T10:00:00+05:30').getTime();
+  const one = clusterSignals([mk({ id: 'a', type: 'photo', timestamp: t0 })])[0];
+  const three = clusterSignals([
+    mk({ id: 'b', type: 'photo', timestamp: t0 }),
+    mk({ id: 'c', type: 'location', timestamp: t0 + 60000 }),
+    mk({ id: 'd', type: 'message', timestamp: t0 + 120000 }),
+  ])[0];
+  const c1 = eventConfidence(one);
+  const c3 = eventConfidence(three);
+  assert.equal(c1.label, 'single source');
+  assert.equal(c3.label, 'well corroborated');
+  assert.ok(c3.score > c1.score);
+  const disp = eventConfidence(three, [
+    { id: 'x', signalIds: ['c'], kind: 'impossible-travel', reason: 'r', suggestion: 's' },
+  ]);
+  assert.equal(disp.label, 'disputed');
+  assert.ok(disp.score <= 0.45);
+});
+
+test('contradiction: a short calendar block far from a fix taken inside it is flagged, an overnight stay is not', () => {
+  const t0 = new Date('2026-11-20T10:00:00+05:30').getTime();
+  const cal = mk({ id: 'cal', type: 'calendar', timestamp: t0, endTime: t0 + 2 * 3600000, lat: 28.7, lon: 77.1, place: 'Office' });
+  const fix = mk({ id: 'fx', type: 'location', timestamp: t0 + 3600000, lat: 29.5, lon: 77.7 });
+  const cons = detectPlaceMismatches([cal, fix]);
+  assert.equal(cons.length, 1);
+  assert.equal(cons[0].kind, 'place-mismatch');
+  const stay = { ...cal, id: 'stay', endTime: t0 + 30 * 3600000 };
+  assert.equal(detectPlaceMismatches([stay, fix]).length, 0);
+  assert.equal(detectPlaceMismatches(DEMO).length, 0, 'sample trip has no calendar/location mismatch');
+});
+
+test('inference: a past calendar block with no other record becomes "planned, not confirmed" (inferred)', () => {
+  const t0 = new Date('2026-11-20T10:00:00+05:30').getTime();
+  const lonely = mk({ id: 'l', type: 'calendar', timestamp: t0, endTime: t0 + 3600000, title: 'Dentist' });
+  const backed = mk({ id: 'b', type: 'calendar', timestamp: t0 + 5 * 3600000, endTime: t0 + 6 * 3600000, title: 'Lunch' });
+  const photo = mk({ id: 'p', type: 'photo', timestamp: t0 + 5.5 * 3600000 });
+  const out = inferUnverifiedPlans([lonely, backed, photo], t0 + 24 * 3600000);
+  assert.equal(out.length, 1);
+  assert.ok(out[0].title.includes('Dentist'));
+  assert.equal(out[0].source, 'inferred');
+  assert.equal(inferUnverifiedPlans([lonely], t0).length, 0, 'future/ongoing plans are not judged');
+});

@@ -52,7 +52,7 @@ export interface EventCluster {
 export interface Contradiction {
   id: string;
   signalIds: string[];
-  kind: 'impossible-travel' | 'overlap';
+  kind: 'impossible-travel' | 'overlap' | 'place-mismatch';
   reason: string;
   suggestion: string;
 }
