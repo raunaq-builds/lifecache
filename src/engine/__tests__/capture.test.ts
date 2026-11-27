@@ -111,3 +111,24 @@ test('photo scan + store: overlapping scans (same watermark) import each photo o
   const n = (await st.importUnique(a.inputs)) + (await st.importUnique(b.inputs));
   assert.equal(n, 30);
 });
+
+test('store: undefined fields never overwrite defaults; user-deleted device records are not re-imported; sync removes/updates', async () => {
+  st.setAdapter(memoryAdapter());
+  st.resetForTests();
+  await st.load(() => []);
+  await st.importMany([{ type: 'photo', title: 'x', timestamp: 1, source: undefined, confidence: undefined } as never]);
+  assert.equal(st.all[0].source, 'import');
+  assert.equal(st.all[0].confidence, 0.9);
+  const mk2 = (id: string, title: string, ts: number) => mapCalendarEvent({ id, instanceId: id, title, startDate: new Date(ts).toISOString(), endDate: new Date(ts + 3600000).toISOString() })!;
+  const T = Date.now() - 86400000;
+  let r = await st.syncExternal('cal:', T - 1000, T + 10_000_000, [mk2('a', 'Old title', T), mk2('b', 'Gone soon', T + 5000)]);
+  assert.deepEqual(r, { added: 2, removed: 0, updated: 0 });
+  r = await st.syncExternal('cal:', T - 1000, T + 10_000_000, [mk2('a', 'New title', T)]);
+  assert.deepEqual(r, { added: 0, removed: 1, updated: 1 });
+  assert.ok(st.all.some((s) => s.title === 'New title'));
+  assert.ok(!st.all.some((s) => s.title === 'Gone soon'));
+  const mine = st.all.find((s) => s.title === 'New title')!;
+  await st.remove(mine.id);
+  r = await st.syncExternal('cal:', T - 1000, T + 10_000_000, [mk2('a', 'New title', T)]);
+  assert.equal(r.added, 0, 'user deleted it: it must stay deleted');
+});

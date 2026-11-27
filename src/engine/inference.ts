@@ -1,11 +1,17 @@
 import { Contradiction, Signal } from '../types';
-import { haversineKm } from './cluster';
+import { effectiveEnd, haversineKm } from './cluster';
 import { dayKeyInZone, partsInZone, zoneOf } from './tz';
 
 /** Silence longer than this between two consecutive signals becomes a candidate gap. */
 export const GAP_THRESHOLD_MS = 2.5 * 60 * 60 * 1000; // 2.5 h
-/** Implied speed above this between two fixes is physically impossible. */
-export const IMPOSSIBLE_KMH = 250;
+/**
+ * Implied speed above this between two fixes is impossible even by air
+ * (a commercial jet cruises at about 900 km/h). Slower jumps may be a flight
+ * and are NOT flagged: a real trip must not be called a contradiction.
+ */
+export const IMPOSSIBLE_KMH = 1000;
+/** Fixes closer in time than this are treated as simultaneous for the speed test. */
+export const MIN_DT_MS = 60 * 1000;
 
 function hours(ts: number, tz: string): number {
   return partsInZone(ts, tz).hour;
@@ -34,11 +40,16 @@ export function inferGaps(evidence: Signal[], now: number): Signal[] {
   // Anchor movement to the last fix that actually has coordinates,
   // so a coord-less voice note in between does not hide a drive leg.
   let prevFix: Signal | undefined;
+  let runEnd = sorted.length ? effectiveEnd(sorted[0]) : 0;
   for (let i = 1; i < sorted.length; i++) {
     const prev = sorted[i - 1];
     const next = sorted[i];
     if (prev.lat != null && prev.lon != null) prevFix = prev;
-    const gap = next.timestamp - prev.timestamp;
+    // Silence is measured from the latest moment any earlier record occupies,
+    // so a short calendar block that is still running covers the gap.
+    const silentFrom = Math.max(runEnd, prev.timestamp);
+    runEnd = Math.max(runEnd, effectiveEnd(next));
+    const gap = next.timestamp - silentFrom;
     if (gap < GAP_THRESHOLD_MS) continue;
 
     const moved =
@@ -51,7 +62,7 @@ export function inferGaps(evidence: Signal[], now: number): Signal[] {
     // and overnight rest groups with the evening it began on.
     const base = {
       id: newId(),
-      timestamp: prev.timestamp,
+      timestamp: silentFrom,
       endTime: next.timestamp,
       source: 'inferred' as const,
       tz: zoneOf(prev),
@@ -116,8 +127,8 @@ export function detectContradictions(evidence: Signal[]): Contradiction[] {
       b.lon != null &&
       a.id !== b.id
     ) {
-      const dtH = (b.timestamp - a.timestamp) / 3600000;
-      if (dtH > 0 && dtH < 6) {
+      const dtH = Math.max(b.timestamp - a.timestamp, MIN_DT_MS) / 3600000;
+      if (b.timestamp - a.timestamp < 6 * 3600000) {
         const km = haversineKm(a, b);
         const kmh = km / dtH;
         if (kmh > IMPOSSIBLE_KMH && km > 30) {
@@ -136,12 +147,20 @@ export function detectContradictions(evidence: Signal[]): Contradiction[] {
     }
   }
 
-  // Overlapping calendar commitments
-  const cal = sorted.filter((s) => s.type === 'calendar');
-  for (let i = 1; i < cal.length; i++) {
-    const a = cal[i - 1];
-    const b = cal[i];
-    if (a.endTime && b.timestamp < a.endTime && a.timestamp < b.timestamp) {
+  // Overlapping calendar commitments: every pair, not just neighbours, and
+  // entries that start together count. All-day style spans (over 12 h) overlap
+  // everything by nature and are skipped; identical duplicates (same title and
+  // time, e.g. the same entry in two calendars) are not contradictions.
+  const cal = sorted.filter(
+    (s) => s.type === 'calendar' && (s.endTime == null || s.endTime - s.timestamp <= 12 * 3600000),
+  );
+  for (let i = 0; i < cal.length; i++) {
+    for (let j = i + 1; j < cal.length; j++) {
+      const a = cal[i];
+      const b = cal[j];
+      if (a.endTime == null || a.endTime <= a.timestamp) continue; // an entry with no end cannot contain another
+      if (b.timestamp >= a.endTime) continue;
+      if (a.title === b.title && a.timestamp === b.timestamp && a.endTime === b.endTime) continue;
       out.push({
         id: `con-${a.id}-${b.id}`,
         signalIds: [a.id, b.id],

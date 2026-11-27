@@ -12,7 +12,7 @@ export const CORROBORATION_PAD_MS = 30 * 60 * 1000;
 export interface EventConfidence {
   /** 0..1. Agreement between independent kinds of records, not model certainty. */
   score: number;
-  label: 'one kind of record' | 'two kinds agree' | 'several kinds agree' | 'disputed';
+  label: 'one kind of record' | 'two kinds agree' | 'several kinds agree' | 'plan only' | 'disputed';
   /** Plain-language reasons, shown to the user. */
   reasons: string[];
   sourceTypes: SignalType[];
@@ -31,15 +31,21 @@ export function eventConfidence(
   contradictions: Contradiction[] = [],
 ): EventConfidence {
   const ev = cluster.signals.filter((s) => s.source !== 'inferred');
-  const types = [...new Set(ev.map((s) => s.type))];
+  // A calendar entry is a plan, not proof the event happened, so it never
+  // counts toward agreement; it is only mentioned.
+  const types = [...new Set(ev.filter((s) => s.type !== 'calendar').map((s) => s.type))];
+  const hasPlan = ev.some((s) => s.type === 'calendar');
   const ids = new Set(ev.map((s) => s.id));
   const disputed = contradictions.some((c) => c.signalIds.some((id) => ids.has(id)));
-  const base = types.length >= 4 ? 0.9 : types.length === 3 ? 0.82 : types.length === 2 ? 0.7 : 0.5;
+  const base = types.length === 0 ? 0.3 : types.length >= 4 ? 0.9 : types.length === 3 ? 0.82 : types.length === 2 ? 0.7 : 0.5;
   const meanConf = ev.length ? ev.reduce((a, s) => a + s.confidence, 0) / ev.length : 0;
   let score = Math.min(0.95, base * (0.6 + 0.4 * meanConf));
   const reasons: string[] = [];
+  if (hasPlan) reasons.push('Includes a calendar entry. A plan is not proof it happened, so it is not counted as agreement.');
   reasons.push(
-    types.length === 1
+    types.length === 0
+      ? 'Only a calendar entry: planned, nothing else confirms it.'
+      : types.length === 1
       ? `Only one kind of record (${types[0]}).`
       : `${types.length} kinds of records fall in this time window: ${types.join(', ')}. They may still come from one source, so this is agreement, not proof.`,
   );
@@ -51,12 +57,30 @@ export function eventConfidence(
   }
   const label: EventConfidence['label'] = disputed
     ? 'disputed'
-    : types.length >= 3
+    : types.length === 0
+      ? 'plan only'
+      : types.length >= 3
       ? 'several kinds agree'
       : types.length === 2
         ? 'two kinds agree'
         : 'one kind of record';
   return { score: Math.round(score * 100) / 100, label, reasons, sourceTypes: types, disputed };
+}
+
+const norm = (t?: string) => (t ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+type Coords = { lat: number; lon: number };
+function knownPlaces(evidence: Signal[]): Map<string, Coords> {
+  const known = new Map<string, Coords>();
+  for (const s of evidence) {
+    if (s.type !== 'calendar' && s.place && s.lat != null && s.lon != null && !known.has(norm(s.place)))
+      known.set(norm(s.place), { lat: s.lat, lon: s.lon });
+  }
+  return known;
+}
+function withCoords(s: Signal, known: Map<string, Coords>): Signal {
+  if (s.lat != null && s.lon != null) return s;
+  const k = s.place ? known.get(norm(s.place)) : undefined;
+  return k ? { ...s, lat: k.lat, lon: k.lon } : s;
 }
 
 /**
@@ -65,14 +89,14 @@ export function eventConfidence(
  */
 export function detectPlaceMismatches(evidence: Signal[]): Contradiction[] {
   const out: Contradiction[] = [];
-  const cal = evidence.filter(
-    (s) =>
-      s.type === 'calendar' &&
-      s.lat != null &&
-      s.lon != null &&
-      s.endTime != null &&
-      s.endTime - s.timestamp <= CAL_MAX_SPAN_MS,
-  );
+  // Phone calendar entries carry place TEXT only. Resolve it on the device,
+  // from other records that name the same place and have coordinates. No
+  // geocoding service is used; an unresolvable place is simply not judged.
+  const known = knownPlaces(evidence);
+  const cal = evidence
+    .filter((s) => s.type === 'calendar' && s.endTime != null && s.endTime - s.timestamp <= CAL_MAX_SPAN_MS)
+    .map((s) => withCoords(s, known))
+    .filter((s) => s.lat != null && s.lon != null);
   const fixes = evidence.filter((s) => s.type === 'location' && s.lat != null && s.lon != null);
   for (const c of cal) {
     for (const f of fixes) {
@@ -100,15 +124,26 @@ const newId = () => `inf-corr-${Date.now().toString(36)}-${(seq++).toString(36)}
  * Missing-event inference from plans: a past calendar block that no other
  * kind of record corroborates. Output is source 'inferred', never evidence.
  */
+/** Record kinds that can show a person was at/doing the planned thing. Screenshots and app records say little about where someone was. */
+const CONFIRMING: SignalType[] = ['photo', 'location', 'voice', 'message', 'document'];
+
 export function inferUnverifiedPlans(evidence: Signal[], now: number): Signal[] {
   const out: Signal[] = [];
-  for (const c of evidence) {
-    if (c.type !== 'calendar' || c.endTime == null || c.endTime > now) continue;
-    if (c.endTime - c.timestamp > CAL_MAX_SPAN_MS) continue;
+  const known = knownPlaces(evidence);
+  for (const c0 of evidence) {
+    if (c0.type !== 'calendar' || c0.endTime == null || c0.endTime > now) continue;
+    if (c0.endTime - c0.timestamp > CAL_MAX_SPAN_MS) continue;
+    const c = withCoords(c0, known);
     const lo = c.timestamp - CORROBORATION_PAD_MS;
-    const hi = c.endTime + CORROBORATION_PAD_MS;
+    const hi = c.endTime! + CORROBORATION_PAD_MS;
     const other = evidence.some(
-      (s) => s.id !== c.id && s.type !== 'calendar' && s.timestamp >= lo && s.timestamp <= hi,
+      (s) =>
+        s.id !== c.id &&
+        CONFIRMING.includes(s.type) &&
+        s.timestamp >= lo &&
+        s.timestamp <= hi &&
+        // When both know where they are, a record far from the plan does not confirm it.
+        !(c.lat != null && c.lon != null && s.lat != null && s.lon != null && haversineKm(c, s) > CAL_MISMATCH_KM),
     );
     if (other) continue;
     out.push({

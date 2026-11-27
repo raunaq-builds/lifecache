@@ -20,6 +20,7 @@ export const memoryAdapter = (): StorageAdapter & { data: Map<string, string> } 
 
 const KEY = 'lifecache.signals.v1';
 const SEED_FLAG = 'lifecache.seeded.v1';
+const TOMB_KEY = 'lifecache.tombstones.v1';
 
 /** Best-effort deletion of app-private attachment files. Never throws. */
 function deleteAttachmentFiles(uris: string[]) {
@@ -71,6 +72,8 @@ class Store {
   private listeners = new Set<Listener>();
   private ready = false;
   private version = 0;
+  /** externalIds the user deleted: automatic scans must not bring them back. */
+  private tombstones = new Set<string>();
   private adapter: StorageAdapter = AsyncStorage;
 
   setAdapter(a: StorageAdapter) {
@@ -109,8 +112,20 @@ class Store {
     try {
       const raw = await this.adapter.getItem(KEY);
       const seeded = await this.adapter.getItem(SEED_FLAG);
+      try {
+        const t = await this.adapter.getItem(TOMB_KEY);
+        this.tombstones = new Set(t ? (JSON.parse(t) as string[]) : []);
+      } catch {
+        this.tombstones = new Set();
+      }
       if (raw) {
-        this.signals = JSON.parse(raw);
+        const parsed = JSON.parse(raw);
+        // Keep only records the engine can use; a corrupt row must not take the app down.
+        this.signals = (Array.isArray(parsed) ? parsed : []).filter(
+          (r: Signal) =>
+            r && typeof r.id === 'string' && typeof r.type === 'string' &&
+            typeof r.timestamp === 'number' && isFinite(r.timestamp) && typeof r.title === 'string',
+        );
       } else if (!seeded) {
         this.signals = seed();
         await this.adapter.setItem(SEED_FLAG, '1');
@@ -126,6 +141,7 @@ class Store {
   /** Test hook: wipe in-memory state between store tests. */
   resetForTests() {
     this.signals = [];
+    this.tombstones = new Set();
     this.ready = false;
   }
 
@@ -156,6 +172,10 @@ class Store {
   async remove(id: string) {
     const doomed = this.signals.find((s) => s.id === id);
     this.signals = this.signals.filter((s) => s.id !== id);
+    if (doomed?.externalId) {
+      this.tombstones.add(doomed.externalId);
+      await this.adapter.setItem(TOMB_KEY, JSON.stringify([...this.tombstones])).catch(() => {});
+    }
     this.emit();
     await this.persist();
     if (doomed?.attachmentUri) deleteAttachmentFiles([doomed.attachmentUri]);
@@ -173,9 +193,44 @@ class Store {
     if (orphans.length) deleteAttachmentFiles(orphans);
   }
 
+  /**
+   * Keep device-sourced records of one kind (externalId prefix) in step with the
+   * device inside a time window: remove ones the device no longer has, update
+   * ones that changed, add new ones. Records outside the window are untouched.
+   */
+  async syncExternal(prefix: string, from: number, to: number, inputs: NewSignal[]) {
+    const byId = new Map(inputs.map((i) => [i.externalId!, i]));
+    let removed = 0;
+    let updated = 0;
+    const next: Signal[] = [];
+    for (const s of this.signals) {
+      if (s.source === 'sensor' && s.externalId?.startsWith(prefix) && s.timestamp >= from && s.timestamp <= to) {
+        const cur = byId.get(s.externalId);
+        if (!cur) {
+          removed++;
+          continue;
+        }
+        if (cur.title !== s.title || cur.timestamp !== s.timestamp || cur.endTime !== s.endTime || cur.place !== s.place) {
+          updated++;
+          next.push({ ...s, title: cur.title, timestamp: cur.timestamp, endTime: cur.endTime, place: cur.place, tz: cur.tz ?? s.tz, updatedAt: Date.now() });
+          continue;
+        }
+      }
+      next.push(s);
+    }
+    if (removed || updated) {
+      this.signals = next;
+      this.emit();
+      await this.persist();
+    }
+    const added = await this.importUnique(inputs);
+    return { added, removed, updated };
+  }
+
   /** Like importMany, but skips inputs whose externalId is already stored (or repeats inside the batch). */
   async importUnique(inputs: NewSignal[]): Promise<number> {
     const seen = new Set(this.signals.map((s) => s.externalId).filter(Boolean) as string[]);
+    for (const t of this.tombstones) seen.add(t);
     const fresh: NewSignal[] = [];
     for (const i of inputs) {
       if (i.externalId) {
@@ -189,14 +244,18 @@ class Store {
 
   async importMany(inputs: NewSignal[]): Promise<number> {
     const now = Date.now();
-    const added = inputs.map((input) => ({
-      id: newSignalId(),
-      source: input.source ?? ('import' as Source),
-      confidence: input.confidence ?? 0.9,
-      createdAt: now,
-      updatedAt: now,
-      ...input,
-    }));
+    const added = inputs.map((input) => {
+      // Drop explicit undefined so it can never overwrite a default.
+      const clean = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)) as NewSignal;
+      return {
+        id: newSignalId(),
+        createdAt: now,
+        updatedAt: now,
+        ...clean,
+        source: clean.source ?? ('import' as Source),
+        confidence: clean.confidence ?? 0.9,
+      } as Signal;
+    });
     this.signals = [...this.signals, ...added];
     this.emit();
     await this.persist();

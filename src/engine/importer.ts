@@ -85,15 +85,27 @@ export function parseImport(text: string): ImportResult {
     if (rec.attachmentUri || rec.attachmentName) attachmentsSkipped++;
     const num = (v: unknown): number | undefined =>
       typeof v === 'number' && isFinite(v) ? v : undefined;
+    // Span records (calendar entries) keep their end through export/import.
+    let endTime: number | undefined;
+    const endRaw = typeof rec.endTime === 'number' ? rec.endTime : rec.endAt != null ? new Date(String(rec.endAt)).getTime() : NaN;
+    if (isFinite(endRaw) && endRaw > ts) endTime = endRaw;
+    // Coordinates must be a valid pair, else both are dropped.
+    let lat = num(rec.lat);
+    let lon = num(rec.lon);
+    if (lat == null || lon == null || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+      lat = undefined;
+      lon = undefined;
+    }
     valid.push({
       type: rec.type as SignalType,
+      ...(endTime ? { endTime } : {}),
       title: clip(rec.title.trim(), MAX_TITLE),
       timestamp: ts,
       tz,
       detail: typeof rec.detail === 'string' ? clip(rec.detail, MAX_DETAIL) : undefined,
       place: typeof rec.place === 'string' ? clip(rec.place, MAX_PLACE) : undefined,
-      lat: num(rec.lat),
-      lon: num(rec.lon),
+      lat,
+      lon,
       people: Array.isArray(rec.people)
         ? rec.people.slice(0, MAX_PEOPLE).map((p) => clip(String(p), 60))
         : undefined,

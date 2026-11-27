@@ -5,6 +5,16 @@ export const CLUSTER_GAP_MS = 60 * 60 * 1000; // 60 min
 /** Movement beyond this between consecutive signals forces a new event. */
 export const CLUSTER_SPLIT_KM = 1.5;
 
+/** A span longer than this (an overnight stay, an all-day entry) does not count as "covering" what happens inside it. */
+export const COVER_MAX_SPAN_MS = 6 * 60 * 60 * 1000;
+
+/** Last moment a record is known to occupy: its end for a short span, else its own time. */
+export function effectiveEnd(s: { timestamp: number; endTime?: number }): number {
+  return s.endTime != null && s.endTime > s.timestamp && s.endTime - s.timestamp <= COVER_MAX_SPAN_MS
+    ? s.endTime
+    : s.timestamp;
+}
+
 /** Callers must only pass fixes known to carry coordinates. */
 export function haversineKm(
   a: { lat?: number; lon?: number },
@@ -86,10 +96,13 @@ export function clusterSignals(signals: Signal[]): EventCluster[] {
   const groups: Signal[][] = [];
   let current: Signal[] = [];
   let last: Signal | undefined;
+  let runEnd = 0;
   for (const s of evidence) {
     if (last) {
-      // Span events (calendar blocks) extend to their end time.
-      const gap = s.timestamp - (last.endTime ?? last.timestamp);
+      // Span events (calendar blocks) extend the group to their end time, and
+      // the gap is measured from the latest end seen so far in the group, so
+      // a record inside a calendar block stays with that block.
+      const gap = s.timestamp - runEnd;
       let split = gap > CLUSTER_GAP_MS;
       if (
         !split &&
@@ -104,9 +117,11 @@ export function clusterSignals(signals: Signal[]): EventCluster[] {
       if (split) {
         groups.push(current);
         current = [];
+        runEnd = 0;
       }
     }
     current.push(s);
+    runEnd = Math.max(runEnd, effectiveEnd(s));
     last = s;
   }
   if (current.length) groups.push(current);
@@ -119,7 +134,7 @@ export function clusterSignals(signals: Signal[]): EventCluster[] {
       id: `cluster-${members[0].id}-${i}`,
       title: clusterTitle(members),
       start: members[0].timestamp,
-      end: members[members.length - 1].timestamp,
+      end: Math.max(...members.map(effectiveEnd)),
       place: clusterPlace(members),
       signals: members,
       typeCounts,

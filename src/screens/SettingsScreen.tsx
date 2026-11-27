@@ -26,7 +26,7 @@ const MAPPING: { need: string; how: string }[] = [
   { need: 'Event clustering', how: 'Time-gap and location-distance clustering groups records into events.' },
   { need: 'Evidence confidence', how: 'Each event shows how many different kinds of records support it, and drops to "disputed" when a conflict touches it. This is agreement between record kinds, not proof they are independent.' },
   { need: 'Missing-event inference', how: 'Rule-based: overnight rest, unlogged travel, unaccounted time, and calendar entries nothing else backs up. Always labelled inferred.' },
-  { need: 'Contradiction handling', how: 'Flags impossible travel, overlapping calendar entries, and a short calendar entry whose place disagrees with a location fix. Both records are kept and nothing is resolved for you.' },
+  { need: 'Contradiction handling', how: 'Flags travel faster than any flight, fixes at the same moment far apart, overlapping calendar entries, and a short calendar entry whose place (matched on the device against other records) disagrees with a location fix. Both records are kept and nothing is resolved for you.' },
   { need: 'Timeline reconstruction', how: 'The Timeline and Recap rebuild each day; Ask finds records and days by question and can be wrong, so suggestions are marked as guesses.' },
 ];
 

@@ -182,3 +182,95 @@ test('inference: a past calendar block with no other record becomes "planned, no
   assert.equal(out[0].source, 'inferred');
   assert.equal(inferUnverifiedPlans([lonely], t0).length, 0, 'future/ongoing plans are not judged');
 });
+
+import { effectiveEnd } from '../cluster';
+import { parseImport } from '../importer';
+
+test('B1 cluster: a record inside a calendar block stays in that block (running end)', () => {
+  const t = new Date('2026-11-20T04:00:00+05:30').getTime();
+  const cal = mk({ id: 'cal', type: 'calendar', timestamp: t, endTime: t + 3 * 3600000, title: 'Drive' });
+  const p1 = mk({ id: 'p1', type: 'photo', timestamp: t + 30 * 60000 });
+  const p2 = mk({ id: 'p2', type: 'photo', timestamp: t + 165 * 60000 });
+  const cl = clusterSignals([cal, p1, p2]);
+  assert.equal(cl.length, 1);
+  assert.equal(cl[0].end, t + 3 * 3600000);
+  assert.equal(effectiveEnd({ timestamp: t, endTime: t + 30 * 3600000 }), t, 'overnight stays do not cover what happens inside');
+});
+
+test('B2 gaps: silence inside a running calendar block is not a gap', () => {
+  const t = new Date('2026-11-20T04:00:00+05:30').getTime();
+  const cal = mk({ id: 'cal', type: 'calendar', timestamp: t, endTime: t + 5 * 3600000 });
+  const p1 = mk({ id: 'p1', type: 'photo', timestamp: t + 3600000 });
+  const p2 = mk({ id: 'p2', type: 'photo', timestamp: t + 4.5 * 3600000 });
+  assert.equal(inferGaps([cal, p1, p2], t + 24 * 3600000).length, 0);
+  const p3 = mk({ id: 'p3', type: 'photo', timestamp: t + 12 * 3600000 });
+  assert.equal(inferGaps([cal, p1, p2, p3], t + 24 * 3600000).length, 1, 'real silence after the block still counts');
+});
+
+test('B3 overlap: same-start entries, non-adjacent containment, duplicates and all-day entries', () => {
+  const t = new Date('2026-11-20T10:00:00+05:30').getTime();
+  const H = 3600000;
+  const A = mk({ id: 'A', type: 'calendar', title: 'Long', timestamp: t, endTime: t + 5 * H });
+  const B = mk({ id: 'B', type: 'calendar', title: 'B', timestamp: t + H, endTime: t + 2 * H });
+  const C = mk({ id: 'C', type: 'calendar', title: 'C', timestamp: t + 3 * H, endTime: t + 4 * H });
+  assert.equal(detectContradictions([A, B, C]).filter((c) => c.kind === 'overlap').length, 2);
+  const X = mk({ id: 'X', type: 'calendar', title: 'X', timestamp: t, endTime: t + H });
+  const Y = mk({ id: 'Y', type: 'calendar', title: 'Y', timestamp: t, endTime: t + H });
+  assert.equal(detectContradictions([X, Y]).filter((c) => c.kind === 'overlap').length, 1, 'same start counts');
+  const D1 = mk({ id: 'D1', type: 'calendar', title: 'Same', timestamp: t, endTime: t + H });
+  const D2 = mk({ id: 'D2', type: 'calendar', title: 'Same', timestamp: t, endTime: t + H });
+  assert.equal(detectContradictions([D1, D2]).length, 0, 'same entry in two calendars is not a conflict');
+  const allDay = mk({ id: 'AD', type: 'calendar', title: 'Holiday', timestamp: t - 10 * H, endTime: t + 14 * H });
+  assert.equal(detectContradictions([allDay, X]).length, 0, 'all-day entries do not overlap everything');
+});
+
+test('contradiction: a flight is not impossible, simultaneous distant fixes are', () => {
+  const t = new Date('2026-11-20T10:00:00+05:30').getTime();
+  const delhi = mk({ id: 'd', timestamp: t, lat: 28.61, lon: 77.2 });
+  const mumbai = mk({ id: 'm', timestamp: t + 2 * 3600000, lat: 19.07, lon: 72.87 });
+  assert.equal(detectContradictions([delhi, mumbai]).length, 0, '1100 km in 2 h is possible by air');
+  const same = mk({ id: 's', timestamp: t, lat: 19.07, lon: 72.87 });
+  assert.equal(detectContradictions([delhi, same]).filter((c) => c.kind === 'impossible-travel').length, 1, 'same moment, 1100 km apart');
+});
+
+test('B5 confidence: a calendar plan alone is "plan only" and never counts as agreement', () => {
+  const t = new Date('2026-11-20T10:00:00+05:30').getTime();
+  const only = clusterSignals([mk({ id: 'c', type: 'calendar', timestamp: t, endTime: t + 3600000 })])[0];
+  assert.equal(eventConfidence(only).label, 'plan only');
+  const withPhoto = clusterSignals([mk({ id: 'c', type: 'calendar', timestamp: t, endTime: t + 3600000 }), mk({ id: 'p', type: 'photo', timestamp: t + 60000 })])[0];
+  assert.equal(eventConfidence(withPhoto).label, 'one kind of record');
+});
+
+test('B5/QA5 planned-not-confirmed: screenshots/app records and far-away records do not confirm a plan', () => {
+  const t = new Date('2026-11-20T10:00:00+05:30').getTime();
+  const plan = mk({ id: 'pl', type: 'calendar', title: 'Meet', timestamp: t, endTime: t + 3600000, place: 'Cafe', lat: 28.6, lon: 77.2 });
+  const shot = mk({ id: 'sc', type: 'screenshot', timestamp: t + 600000 });
+  const far = mk({ id: 'fa', type: 'photo', timestamp: t + 600000, lat: 19.07, lon: 72.87 });
+  assert.equal(inferUnverifiedPlans([plan, shot, far], t + 86400000).length, 1);
+  const near = mk({ id: 'ne', type: 'photo', timestamp: t + 600000, lat: 28.61, lon: 77.21 });
+  assert.equal(inferUnverifiedPlans([plan, near], t + 86400000).length, 0);
+});
+
+test('B4 place mismatch: phone-calendar text place resolves locally from other records, never by a service', () => {
+  const t = new Date('2026-11-20T10:00:00+05:30').getTime();
+  const home = mk({ id: 'h', type: 'photo', timestamp: t - 86400000, place: 'Sharma Motors', lat: 29.47, lon: 77.7 });
+  const plan = mk({ id: 'pl', type: 'calendar', title: 'Garage', timestamp: t, endTime: t + 3600000, place: ' sharma  motors' });
+  const fix = mk({ id: 'fx', type: 'location', timestamp: t + 1800000, lat: 28.7, lon: 77.1 });
+  assert.equal(detectPlaceMismatches([home, plan, fix]).length, 1);
+  const unknownPlace = { ...plan, place: 'Somewhere unknown' };
+  assert.equal(detectPlaceMismatches([home, unknownPlace, fix]).length, 0, 'unresolvable place is not judged');
+});
+
+test('B7/B8 import: endTime survives export/import, bad coordinates are dropped', () => {
+  const t = new Date('2026-11-20T10:00:00+05:30').getTime();
+  const r = parseImport(JSON.stringify([
+    { type: 'calendar', title: 'Span', timestamp: t, endTime: t + 3600000 },
+    { type: 'location', title: 'BadLat', timestamp: t, lat: 123, lon: 10 },
+    { type: 'location', title: 'HalfPair', timestamp: t, lat: 10 },
+    { type: 'location', title: 'Good', timestamp: t, lat: 10, lon: 20 },
+  ]));
+  assert.equal(r.valid[0].endTime, t + 3600000);
+  assert.equal(r.valid[1].lat, undefined);
+  assert.equal(r.valid[2].lat, undefined);
+  assert.equal(r.valid[3].lat, 10);
+});

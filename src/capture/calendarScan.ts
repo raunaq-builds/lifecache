@@ -20,6 +20,8 @@ export const CALENDAR_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000;
 export interface CalendarScanResult {
   scanned: boolean;
   added: number;
+  removed?: number;
+  updated?: number;
   reason?: string;
 }
 
@@ -55,7 +57,7 @@ async function run(): Promise<CalendarScanResult> {
   }
   // Re-check consent: it may have been withdrawn while the query ran.
   if (!isCaptureActive('calendar')) return { scanned: false, added: 0, reason: 'off' };
-  const added = inputs.length ? await store.importUnique(inputs) : 0;
+  const r = await store.syncExternal('cal:', now - CALENDAR_LOOKBACK_MS, now, inputs);
   setLastCalendarScan(now);
-  return { scanned: true, added };
+  return { scanned: true, added: r.added, removed: r.removed, updated: r.updated };
 }
