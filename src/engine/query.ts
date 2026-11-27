@@ -7,6 +7,7 @@ export interface ParsedQuery {
   dayFrom?: number;
   dayTo?: number;
   keywords: string[];
+  weekLabel?: string;
 }
 
 const WEEKDAYS: Record<string, number> = {
@@ -20,7 +21,7 @@ const MONTHS: Record<string, number> = {
 };
 
 const STOP = new Set(
-  ('what,happened,did,do,was,were,is,the,a,an,my,me,i,on,at,in,during,of,to,for,when,where,show,tell,about,with,and,or,that,this,go,went,had,have,has,there,here,day,please,kya,ka,ki,hai,tha,thi,mein,ko,se,par,pe,bata,batao,dikhao'.split(',')),
+  ('what,happened,did,do,was,were,is,the,a,an,my,me,i,on,at,in,during,of,to,for,when,where,show,tell,about,with,and,or,that,this,go,went,had,have,has,there,here,day,please,kya,ka,ki,hai,tha,thi,mein,ko,se,par,pe,bata,batao,dikhao,anyone,anybody,anything,something,everything,any,all,can,you,how,much,many,long,time,from,get,got,does,done,are,been,ever,again,also,which,who,whom,whose,why,yes,last,next,previous,pichhle,pichla,week,weeks,this'.split(',')),
 );
 
 function lastWeekday(weekday: number, now: number, goBackOneExtra: boolean): number {
@@ -46,6 +47,20 @@ export function parseQuery(raw: string, now: number): ParsedQuery {
     dayFrom = today0 - DAY_MS; dayTo = today0;
   }
 
+  let weekLabel: string | undefined;
+  if (dayFrom == null) {
+    const wk = text.match(/\b(last|previous|pichhle|pichla|this)\s+(week|hafte|hafta)\b/);
+    if (wk) {
+      const t0 = dayStart(now);
+      const mondayOffset = (new Date(t0).getDay() + 6) % 7;
+      const thisMonday = t0 - mondayOffset * DAY_MS;
+      const isThis = wk[1] === 'this';
+      dayFrom = isThis ? thisMonday : thisMonday - 7 * DAY_MS;
+      dayTo = dayFrom + 7 * DAY_MS;
+      weekLabel = `${isThis ? 'This week' : 'Last week'} (Mon-Sun)`;
+      consumed.add(wk[1]); consumed.add(wk[2]);
+    }
+  }
   if (dayFrom == null) {
     const m = text.match(/\b(?:last|pichhle|pichla)\s+(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/);
     if (m) {
@@ -79,7 +94,7 @@ export function parseQuery(raw: string, now: number): ParsedQuery {
   const keywords = words.filter((w) => w.length > 2 && !STOP.has(w) && !consumed.has(w)
     && !WEEKDAYS[w] && !(w in MONTHS) && !/^\d+$/.test(w));
 
-  return { raw, dayFrom, dayTo, keywords };
+  return { raw, dayFrom, dayTo, keywords, weekLabel };
 }
 
 export interface QueryAnswer {
@@ -90,6 +105,8 @@ export interface QueryAnswer {
   evidenceCount: number;
   inferredCount: number;
   emptyText?: string;
+  /** Question words that no record in the asked date range mentions. */
+  unsupported: string[];
 }
 
 /** Answer a question from the user's actual stored records. */
@@ -100,12 +117,20 @@ export function answerQuery(raw: string, all: Signal[], now: number): QueryAnswe
     pool = pool.filter((s) => s.timestamp >= q.dayFrom! && s.timestamp < q.dayTo!);
   }
   let matched = pool;
+  const unsupported: string[] = [];
   if (q.keywords.length) {
-    const scored = pool
-      .map((s) => {
-        const hay = `${s.title} ${s.detail ?? ''} ${s.place ?? ''} ${(s.people ?? []).join(' ')} ${s.type}`.toLowerCase();
+    // Whole-word matching (a prefix of 4+ letters covers plurals): "eat" must
+    // not match "created". Every question word must be backed by some record.
+    const tokensOf = (s: Signal) =>
+      `${s.title} ${s.detail ?? ''} ${s.place ?? ''} ${(s.people ?? []).join(' ')} ${s.type}`.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+    const hit = (k: string, tok: string) =>
+      tok === k || (k.length >= 4 && tok.startsWith(k)) || (tok.length >= 4 && k.startsWith(tok));
+    const toks = pool.map((s) => ({ s, tok: tokensOf(s) }));
+    for (const k of q.keywords) if (!toks.some((x) => x.tok.some((w) => hit(k, w)))) unsupported.push(k);
+    const scored = toks
+      .map(({ s, tok }) => {
         let score = 0;
-        for (const k of q.keywords) if (hay.includes(k)) score += k.length;
+        for (const k of q.keywords) if (tok.some((w) => hit(k, w))) score += k.length;
         return { s, score };
       })
       .filter((x) => x.score > 0)
@@ -115,7 +140,7 @@ export function answerQuery(raw: string, all: Signal[], now: number): QueryAnswe
   matched = [...matched].sort((a, b) => a.timestamp - b.timestamp);
 
   const dateLabel =
-    q.dayFrom != null ? fmtDateLabelZ(q.dayFrom, now, deviceZone()) : 'All recorded time';
+    q.weekLabel ?? (q.dayFrom != null ? fmtDateLabelZ(q.dayFrom, now, deviceZone()) : 'All recorded time');
 
   if (!matched.length) {
     return {
@@ -125,8 +150,10 @@ export function answerQuery(raw: string, all: Signal[], now: number): QueryAnswe
       headline: 'Nothing found',
       evidenceCount: 0,
       inferredCount: 0,
-      emptyText:
-        'No stored records match that. Try another day, or add what you remember from the + tab.',
+      unsupported,
+      emptyText: unsupported.length
+        ? `Nothing in your records${q.dayFrom != null ? ' for that period' : ''} mentions: ${unsupported.join(', ')}. Not enough evidence to answer.`
+        : 'No stored records match that. Try another day, or add what you remember from the + tab.',
     };
   }
 
@@ -141,5 +168,6 @@ export function answerQuery(raw: string, all: Signal[], now: number): QueryAnswe
     headline: `${ev.length} piece${ev.length === 1 ? '' : 's'} of evidence${inf.length ? ` · ${inf.length} inferred` : ''}`,
     evidenceCount: ev.length,
     inferredCount: inf.length,
+    unsupported,
   };
 }

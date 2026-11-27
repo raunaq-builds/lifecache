@@ -43,24 +43,6 @@ export function AskScreen({
     isModelReady().then(setAiReady).catch(() => setAiReady(false));
   }, []);
 
-  // A capitalised name in the question that no record mentions (e.g. a city never visited):
-  // the matched records are only a date/time guess, so the model must not be asked.
-  const unknownEntity = (q: string): string | null => {
-    const known = new Set(
-      signals
-        .flatMap((s) => [s.title, s.place ?? '', s.detail ?? '', (s.people ?? []).join(' ')])
-        .join(' ')
-        .toLowerCase()
-        .match(/[a-z0-9]+/g) ?? [],
-    );
-    const skip = new Set(['i', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday', 'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december', 'nov', 'dec', 'oct', 'sep', 'aug', 'jul', 'jun', 'apr', 'mar', 'feb', 'jan']);
-    const toks = q.match(/[A-Za-z][A-Za-z'-]*/g) ?? [];
-    for (let i = 1; i < toks.length; i++) {
-      const w = toks[i];
-      if (/^[A-Z]/.test(w) && w.length >= 3 && !skip.has(w.toLowerCase()) && !known.has(w.toLowerCase())) return w;
-    }
-    return null;
-  };
   const [unknownWord, setUnknownWord] = useState<string | null>(null);
 
   const ask = (q: string) => {
@@ -73,7 +55,7 @@ export function AskScreen({
     // the model gets an empty record list and must say so (honesty test).
     // React treats a function passed to setState as an updater and CALLS it,
     // so wrap it: the state must hold the runner, not the result of running it.
-    const unk = unknownEntity(q);
+    const unk = a.unsupported.length ? a.unsupported.join(', ') : null;
     setUnknownWord(unk);
     setAiRun(() => (aiReady && a.matched.length > 0 && !unk ? () => generateAskAnswer(q, a.matched, Date.now()) : null));
   };
@@ -134,7 +116,7 @@ export function AskScreen({
           ) : null}
           {aiReady && answer.matched.length > 0 && unknownWord ? (
             <Text style={{ color: theme.textDim, fontSize: 12, marginBottom: 8 }}>
-              AI not run: nothing in your records mentions "{unknownWord}". The records below only match by date or time, so they do not answer this question.
+              AI not run: no record mentions "{unknownWord}", so the records below only partly match and cannot answer the whole question.
             </Text>
           ) : null}
           {aiReady && answer.matched.length === 0 ? (
