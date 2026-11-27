@@ -117,8 +117,7 @@ export function detectPlaceMismatches(evidence: Signal[]): Contradiction[] {
   return out;
 }
 
-let seq = 0;
-const newId = () => `inf-corr-${Date.now().toString(36)}-${(seq++).toString(36)}`;
+const idFor = (kind: string, from: number, id: string) => `inf-${kind}-${from}-${id}`;
 
 /**
  * Missing-event inference from plans: a past calendar block that no other
@@ -147,7 +146,7 @@ export function inferUnverifiedPlans(evidence: Signal[], now: number): Signal[] 
     );
     if (other) continue;
     out.push({
-      id: newId(),
+      id: idFor("plan", c.timestamp, c.id),
       type: 'calendar',
       timestamp: c.timestamp,
       endTime: c.endTime,

@@ -112,7 +112,7 @@ export function buildDayRecap(dayTs: number, all: Signal[], now: number, tz?: st
   const stats: { label: string; value: string }[] = [
     { label: 'Signals', value: String(evidence.length) },
     { label: 'Events', value: String(clusters.length) },
-    { label: 'Inferred gaps', value: String(inferred.length) },
+    { label: 'Inferences', value: String(inferred.length) },
   ];
   if (km > 0.5)
     stats.push({

@@ -227,7 +227,7 @@ if cat $FILES | grep -qE 'text="[^"]*\(inferred\)|Likely rest|Likely travel|Unac
 tap "Recap" && sleep 3
 shot t20_recap.png
 dump; cp "$OUT/ui.xml" "$OUT/ui_recap.xml"
-if grep -qiE "Inferred gaps" "$OUT/ui_recap.xml" && grep -qiE "[0-9]+ events? . [0-9]+ signals?" "$OUT/ui_recap.xml"; then pass "Recap shows event/signal counts and an Inferred gaps stat"; else fail "Recap content (counts + Inferred gaps)"; fi
+if grep -qiE "Inferences" "$OUT/ui_recap.xml" && grep -qiE "[0-9]+ events? . [0-9]+ signals?" "$OUT/ui_recap.xml"; then pass "Recap shows event/signal counts and an Inferences stat"; else fail "Recap content (counts + Inferences)"; fi
 if grep -qiE "\(inferred\)" "$OUT/ui_recap.xml"; then pass "Recap marks inferred lines as (inferred)"; else fail "Recap inferred lines"; fi
 adb logcat -d > "$OUT/logcat.txt"
 if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt"; then fail "fatal exception"; else pass "no fatal exceptions"; fi

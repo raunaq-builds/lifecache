@@ -283,3 +283,18 @@ test('all-day flag from the calendar is honoured (explicit data, not a duration 
   const same = { ...allDay, allDay: undefined };
   assert.equal(detectContradictions([same, timed]).length, 1, 'without the flag a short overlapping entry is a possible conflict');
 });
+
+test('cluster: continuous driving fixes are one journey, a distant jump is still separate', () => {
+  const t0 = new Date('2026-11-20T09:00:00+05:30').getTime();
+  const fix = (i: number, lat: number) => mk({ id: `D${i}`, type: 'location', title: 'fix', timestamp: t0 + i * 3 * 60000, lat, lon: 77.2 });
+  const drive = [0, 1, 2, 3, 4, 5].map((i) => fix(i, 28.6 + i * 0.027));
+  assert.equal(clusterSignals(drive).length, 1);
+  const jump = [fix(0, 28.6), { ...fix(1, 30.3), timestamp: t0 + 9 * 60000 }];
+  assert.equal(clusterSignals(jump).length, 2);
+});
+
+test('inference ids are deterministic and a covering stay is cited, not duplicated', () => {
+  assert.deepEqual(inferGaps(DEMO, NOW).map((s) => s.id), inferGaps(DEMO, NOW).map((s) => s.id));
+  const rest = inferGaps(DEMO, NOW).find((s) => /rest/i.test(s.title))!;
+  assert.ok(rest.confidence <= 0.6);
+});

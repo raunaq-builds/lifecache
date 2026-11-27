@@ -4,6 +4,14 @@ import { EventCluster, Signal, SignalType } from '../types';
 export const CLUSTER_GAP_MS = 60 * 60 * 1000; // 60 min
 /** Movement beyond this between consecutive signals forces a new event. */
 export const CLUSTER_SPLIT_KM = 1.5;
+/**
+ * The distance split applies only to a pause at one place followed by a move. Fixes
+ * closer in time than this, at a speed a vehicle can do, are one journey, not a string
+ * of separate stops. Judgement call, not derived from data.
+ */
+export const CLUSTER_MOVE_MIN_GAP_MS = 15 * 60 * 1000;
+/** Faster than this between consecutive fixes is a jump, not travel: always a new event. */
+export const CLUSTER_JUMP_KMH = 250;
 
 /** A span longer than this (an overnight stay, an all-day entry) does not count as "covering" what happens inside it. */
 export const COVER_MAX_SPAN_MS = 6 * 60 * 60 * 1000;
@@ -112,7 +120,11 @@ export function clusterSignals(signals: Signal[]): EventCluster[] {
         s.lon != null &&
         haversineKm(last, s) > CLUSTER_SPLIT_KM
       ) {
-        split = true;
+        const dtMs = s.timestamp - last.timestamp;
+        const km = haversineKm(last, s);
+        const kmh = dtMs > 0 ? km / (dtMs / 3600000) : Infinity;
+        const continuousMove = dtMs < CLUSTER_MOVE_MIN_GAP_MS && kmh <= CLUSTER_JUMP_KMH;
+        if (!continuousMove) split = true;
       }
       if (split) {
         groups.push(current);

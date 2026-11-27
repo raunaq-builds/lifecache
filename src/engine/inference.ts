@@ -23,11 +23,8 @@ function spansNight(a: number, b: number, tz: string): boolean {
   return hours(a, tz) >= 22 || hours(b, tz) <= 6;
 }
 
-let seq = 0;
-const newId = () =>
-  `inf-${Date.now().toString(36)}-${(seq++).toString(36)}-${Math.random()
-    .toString(36)
-    .slice(2, 7)}`;
+/** Deterministic: the same window always gets the same id, so lists do not re-mount on every render. */
+const idFor = (kind: string, from: number, to: number) => `inf-${kind}-${from}-${to}`;
 
 /**
  * Missing-event inference: rule-based gap filling.
@@ -61,7 +58,7 @@ export function inferGaps(evidence: Signal[], now: number): Signal[] {
     // an interval ("9:40 PM - 4:22 AM") instead of a misleading instant,
     // and overnight rest groups with the evening it began on.
     const base = {
-      id: newId(),
+      id: idFor(spansNight(prev.timestamp, next.timestamp, zoneOf(prev)) ? 'rest' : moved > 3 ? 'travel' : 'gap', silentFrom, next.timestamp),
       timestamp: silentFrom,
       endTime: next.timestamp,
       source: 'inferred' as const,
@@ -72,15 +69,21 @@ export function inferGaps(evidence: Signal[], now: number): Signal[] {
     };
 
     if (spansNight(prev.timestamp, next.timestamp, zoneOf(prev))) {
+      // If a calendar stay covers the whole window, say the inference fits it instead of presenting a second, unrelated guess.
+      const stay = sorted.find(
+        (c) => c.type === 'calendar' && !c.allDay && c.endTime != null && c.timestamp <= silentFrom && c.endTime >= next.timestamp,
+      );
       out.push({
         ...base,
         type: 'location',
         title: 'Likely rest / overnight stay',
-        detail: `No signals for ${Math.round(gap / 3600000)}h spanning late night. Inferred from the gap, not captured.`,
+        detail: stay
+          ? `No signals for ${Math.round(gap / 3600000)}h spanning late night. Fits the calendar entry "${stay.title}", which is a plan, not proof. Inferred from the gap, not captured.`
+          : `No signals for ${Math.round(gap / 3600000)}h spanning late night. Inferred from the gap, not captured.`,
         place: prev.place ?? next.place,
         lat: prev.lat,
         lon: prev.lon,
-        confidence: 0.8,
+        confidence: 0.6,
       });
     } else if (moved > 3) {
       out.push({
