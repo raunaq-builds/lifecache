@@ -319,7 +319,7 @@ if tap_scroll "Download model"; then
       sleep 10
       dump
       if has "tok/s" || has "on this device"; then GEN_OK=1; break; fi
-      if has "AI could not run"; then break; fi
+      if has "AI could not run" || has "could not be verified"; then break; fi
     done
     shot r39_ai_answer.png
     AITXT=$(ai_answer_text)
