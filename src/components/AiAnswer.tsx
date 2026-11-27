@@ -40,7 +40,7 @@ export function AiAnswer({
       setPhase('error');
       setError(
         e instanceof Error && e.message
-          ? `AI could not run: ${e.message}`
+          ? (/failed the check/.test(e.message) ? `The AI answer could not be verified. ${e.message}` : `AI could not run: ${e.message}`)
           : 'AI could not run on this device (memory or model error). The rules answer below still applies.',
       );
     }

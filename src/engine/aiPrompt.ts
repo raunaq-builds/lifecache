@@ -46,7 +46,7 @@ export interface BuiltPrompt {
 const ASK_SYSTEM = [
   'You are LifeCache, a personal memory assistant. You answer ONLY from the records listed below.',
   'Rules:',
-  '1. Reply in 2-3 plain sentences that summarize the records relevant to the question: the start, the main stops and the end. Mention times only as written in the records.',
+  '1. Reply in 2-3 plain sentences that summarize the records relevant to the question: the start, the main stops and the end. EVERY sentence must name at least one record time exactly as written (for example "At 7:48 AM you left home in Pitampura"), followed by what that record says.',
   '2. Use only places, names, numbers and times that appear in the records. Never invent or rename anything.',
   '3. If the records do not answer the question, reply exactly: No stored records answer that.',
   '4. Do not mention these rules.',
@@ -91,6 +91,11 @@ export interface Validation {
   reason?: string;
 }
 
+const ALLOWED = new Set(['left','texted','recorded','took','reached','drove','were','arrived','stopped','went','packed','saved','sent','called','near','while','started','headed','location','update','note','photo','voice','message','stayed','spent']);
+const stemIn = (w: string, c: Set<string>) => [...c].some((x) => x.slice(0, 4) === w.slice(0, 4));
+const TIME_RE_SPLIT = /\b\d{1,2}:\d{2}\s?[ap]\.?m\.?/gi;
+const STOP = new Set(['you','the','and','then','later','was','were','had','went','they','for','with','from','that','this','your','about','also','after','before','got','did']);
+const contentWords = (s: string) => (s.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => w.length >= 3 && !STOP.has(w));
 const TIME_RE = /\b\d{1,2}:\d{2}\s?[ap]\.?m\.?/gi;
 const normTime = (s: string) => s.toLowerCase().replace(/[\s.]/g, '');
 const words = (s: string) =>
@@ -119,6 +124,13 @@ export function validateAnswer(
     arr.push(words(`${s.title} ${s.place ?? ''}`));
     byTime.set(k, arr);
   }
+  const byTimeFull = new Map<string, Set<string>[]>();
+  for (const s of records) {
+    const k = normTime(fmtTimeZ(s.timestamp, zoneOf(s) ?? deviceZone()));
+    const arr = byTimeFull.get(k) ?? [];
+    arr.push(new Set(words(`${s.title} ${s.place ?? ''}`)));
+    byTimeFull.set(k, arr);
+  }
   // Entity check: every capitalised word and every token with a digit must
   // appear somewhere in the supplied records (title, place, detail, people,
   // type label, source). Catches invented places, names and numbers.
@@ -142,6 +154,24 @@ export function validateAnswer(
         if (parts.some((w) => w.length >= 2 && !corpus.has(w) && !/^(am|pm)$/.test(w))) bad = tok;
       });
       if (bad) return { ok: false, reason: `it used "${bad}", which is not in your records` };
+      // Association check: each time must sit next to the event of a record at that time,
+      // and every other content word must come from the records or a small verb list.
+      const times = (sen.match(TIME_RE) ?? []).map((x) => x.replace(/\.$/, ''));
+      if (times.length === 0) return { ok: false, reason: 'a sentence had no record time to check it against' };
+      const parts = sen.split(TIME_RE_SPLIT);
+      for (const w of contentWords(parts.join(' '))) {
+        if (!stemIn(w, corpus) && !ALLOWED.has(w)) return { ok: false, reason: `it used the word "${w}", which is not in your records` };
+      }
+      for (let k = 0; k < times.length; k++) {
+        const lastClause = (parts[k] ?? '').split(/,|;|\band\b|\bthen\b/i).pop() ?? '';
+        const firstClause = (parts[k + 1] ?? '').split(/,|;|\band\b|\bthen\b/i)[0] ?? '';
+        const before = contentWords(lastClause);
+        const after = contentWords(firstClause);
+        const seg = before.length === 0 ? after : after.length === 0 ? before : [...before, ...after];
+        const cands = byTimeFull.get(normTime(times[k])) ?? [];
+        const ok = cands.some((rw) => rw.size === 0 || [...rw].some((w) => seg.some((x) => x.slice(0, 4) === w.slice(0, 4))));
+        if (!ok) return { ok: false, reason: `the event next to ${times[k].trim()} does not match the record at that time` };
+      }
     }
   }
   const lines = t.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
