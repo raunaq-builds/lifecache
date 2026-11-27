@@ -187,7 +187,6 @@ if has "1.12 GB"; then pass "size shown on prompt"; else fail "size shown on pro
 tap "Not now" && sleep 3
 tap "Got it" && sleep 3
 tap "Data" && sleep 3
-for k in 1 2 3; do adb shell input swipe 540 1500 540 700; sleep 1; done
 sleep 1
 shot L02_data_ai_section.png
 dump
