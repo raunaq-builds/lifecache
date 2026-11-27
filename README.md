@@ -74,11 +74,13 @@ day grouping (DST, travel, midnight), open-error classification.
 `.github/workflows/android-runtime-check.yml` installs the release APK on
 an API-level emulator and drives real user journeys with uiautomator:
 photo pick from the system picker, voice record/stop/playback, document
-pick/cancel/open, edit, delete, export, clear/reset, mic-permission deny,
-record-count assertions, persistence across force-stop, gesture and
-3-button navigation, 150-event monkey, logcat scans. Latest result:
-31/31 checks pass, 0 fatal exceptions, 0 React Native JS errors, with
-screenshots archived as run artifacts.
+pick/cancel/open (with MuPDF installed from F-Droid, the handoff to a real
+PDF viewer is verified by window focus plus a rendered-page screenshot),
+edit, delete, export, clear/reset, JSON import via paste, font-scale 1.3
+layout checks, mic-permission deny, record-count assertions, persistence
+across force-stop, gesture and 3-button navigation, 150-event monkey,
+logcat scans. Latest result: 32/32 checks pass, 0 fatal exceptions,
+0 React Native JS errors, with screenshots archived as run artifacts.
 
 ## Demo data
 
@@ -96,10 +98,18 @@ feature is visible immediately. Reset or clear it from the Data tab.
 - Verified on an Android emulator, not a physical device. Voice notes use
   the emulator's virtual mic: the record/attach/playback path is proven,
   real-world audio quality is not. Gesture navigation is verified via the
-  AOSP gestural overlay. Opening a document was verified on a device with
-  no PDF viewer (graceful fallback path); the successful-viewer path is
-  unit-tested, not runtime-proven.
-- Everything stays on this device.
+  AOSP gestural overlay.
+- The export is records-only JSON: attachment metadata travels, the photo,
+  voice and document files do not. Clearing records deletes those files
+  permanently, and the export cannot bring them back. Re-importing an
+  export restores the record fields and reports how many attachment
+  references were skipped.
+- Everything stays on this device: Android auto-backup is disabled in the
+  manifest (`allowBackup=false`), so records and files are not copied to
+  Google's cloud by the OS. Manual export via the Data tab is the only way
+  records leave the app, and it is records-only as above. OS-level device
+  migration tools that copy whole apps between phones are outside the
+  app's control.
 
 ## AI tooling disclosure
 

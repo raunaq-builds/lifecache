@@ -69,6 +69,11 @@ export function SettingsScreen({
         `Imported ${result.valid.length} record${result.valid.length === 1 ? '' : 's'}.`,
       );
     }
+    if (result.attachmentsSkipped) {
+      parts.push(
+        `${result.attachmentsSkipped} attachment reference${result.attachmentsSkipped === 1 ? '' : 's'} skipped: files do not travel with JSON.`,
+      );
+    }
     if (result.errors.length) parts.push(`Skipped: ${result.errors.join('; ')}`);
     setImportMsg(parts.join(' ') || 'Nothing imported.');
     if (result.valid.length) {
@@ -145,7 +150,7 @@ export function SettingsScreen({
         style={styles.rowBtn}
         onPress={() =>
           confirm(
-            'Delete ALL records and their attached photos, documents and voice notes permanently? This cannot be undone.',
+            'Delete ALL records and their attached photos, documents and voice notes permanently? The export JSON holds records only, not these files - cleared attachments cannot be recovered. This cannot be undone.',
             async () => {
               await store.replaceAll([]);
               onDataChange();

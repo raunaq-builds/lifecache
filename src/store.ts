@@ -57,6 +57,8 @@ export interface NewSignal {
   people?: string[];
   source?: Source;
   confidence?: number;
+  /** Original IANA zone, preserved on export/import roundtrip. */
+  tz?: string;
   endTime?: number;
   attachmentUri?: string;
   attachmentName?: string;

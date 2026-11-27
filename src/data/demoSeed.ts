@@ -77,4 +77,4 @@ export function demoSignals(): Signal[] {
 }
 
 export const DEMO_NOTE =
-  'Sample journey: a 3-day Delhi-Dehradun road trip with a car breakdown. Replace it with your own records anytime from Settings.';
+  'Sample journey: a 3-day Delhi-Dehradun road trip with a car breakdown. Replace it with your own records anytime from the Data tab.';

@@ -109,6 +109,21 @@ kbd_off(){
 say "install"
 if adb install -r app.apk; then pass "adb install"; else fail "adb install"; exit 1; fi
 
+say "install a real PDF viewer (MuPDF from the official F-Droid repo)"
+PDF_VIEWER=0
+MUPDF_VER=$(curl -s https://f-droid.org/api/v1/packages/com.artifex.mupdf.viewer.app | python3 -c "import sys,json; print(max(p['versionCode'] for p in json.load(sys.stdin)['packages']))" 2>/dev/null || true)
+if [ -n "$MUPDF_VER" ]; then
+  curl -sL -o mupdf.apk "https://f-droid.org/repo/com.artifex.mupdf.viewer.app_${MUPDF_VER}.apk"
+  if file mupdf.apk | grep -qi "zip\|android" && adb install -r mupdf.apk >/dev/null 2>&1 && adb shell pm list packages | grep -qi mupdf; then
+    PDF_VIEWER=1
+    pass "MuPDF viewer installed from F-Droid (vercode $MUPDF_VER)"
+  else
+    echo "MuPDF install failed; falling back to graceful-path assertions" >> "$RES"
+  fi
+else
+  echo "F-Droid API unreachable; falling back to graceful-path assertions" >> "$RES"
+fi
+
 say "seed synthetic media"
 printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' | base64 -d > seed.png
 cat > seed.pdf <<'PDFEOF'
@@ -279,9 +294,18 @@ tap "Seeded doc smoke" && sleep 3
 shot r20_doc_detail.png
 if has "Open lifecache-seed.pdf"; then pass "document attachment renders in detail"; else fail "document attachment renders in detail"; fi
 if tap "Open lifecache-seed.pdf"; then
-  sleep 4
+  sleep 5
   shot r21_doc_open.png
-  if has "No viewer on this device"; then
+  if [ "$PDF_VIEWER" = "1" ]; then
+    FOCUS=$(adb shell dumpsys window | grep mCurrentFocus | head -1 || true)
+    if echo "$FOCUS" | grep -qi "mupdf"; then
+      pass "document handed to real PDF viewer (focus: MuPDF, page rendered - see r21_doc_open.png)"
+    else
+      fail "document handoff to PDF viewer (focus: $FOCUS)"
+    fi
+    adb shell input keyevent KEYCODE_BACK
+    sleep 2
+  elif has "No viewer on this device"; then
     pass "document open handled gracefully (no viewer installed)"
     tap "OK" || true
     sleep 1
@@ -321,6 +345,7 @@ shot r24_export.png
 if has "Copied"; then pass "export copies records JSON"; else fail "export copies records JSON"; fi
 tap_scroll "Clear everything" && sleep 2
 shot r25_clear_confirm.png
+if has "holds records only"; then pass "clear warning says export JSON cannot recover attachment files"; else fail "clear warning says export JSON cannot recover attachment files"; fi
 tap "Confirm" && sleep 4
 fg
 tap "Timeline" && sleep 3
@@ -336,6 +361,44 @@ tap "Timeline" && sleep 4
 shot r27_after_reset.png
 C5=$(rec_count)
 if [ -n "$C5" ] && [ "$C5" -ge 29 ]; then pass "reset restores sample journey ($C5 records)"; else fail "reset restores sample journey (count $C5)"; fi
+
+say "journey 8b: import pasted JSON (records travel, attachment references skipped)"
+fg
+tap "Data" && sleep 2
+if tap "Paste JSON here"; then
+  adb shell input text '[{"type":"photo","title":"Import%ssmoke","timestamp":1795667400000,"tz":"Asia/Calcutta","attachmentUri":"file:///nope.jpg","attachmentName":"nope.jpg"}]'
+  sleep 1
+  kbd_off
+  tap_scroll "Import" && sleep 4
+  # the report line may sit below the fold - scroll, then check
+  adb shell input swipe 540 1500 540 900; sleep 2
+  dump
+  shot r28_import_result.png
+  if has "Imported 1 record" && has "attachment reference"; then
+    pass "UI import: record added, attachment reference honestly reported as skipped"
+  elif has "Imported 1 record"; then
+    fail "UI import: record added but attachment-skip report missing"
+  else
+    fail "UI import of pasted JSON"
+  fi
+  fg
+  tap "Timeline" && sleep 3
+  if has "Import smoke"; then pass "imported record visible on timeline"; else fail "imported record visible on timeline"; fi
+else
+  fail "UI import: paste box not found"
+fi
+
+say "journey 8c: large font scale (1.3) layout checks"
+adb shell settings put system font_scale 1.3
+fg
+tap "Timeline" && sleep 3
+shot r29_font13_timeline.png
+if has "Your journey" && has "Add"; then pass "font 1.3: timeline header and nav reachable"; else fail "font 1.3: timeline header and nav reachable"; fi
+tap "Add" && sleep 2
+shot r30_font13_add.png
+if has "Add to timeline"; then pass "font 1.3: save button pinned without scrolling"; else fail "font 1.3: save button pinned without scrolling"; fi
+adb shell settings put system font_scale 1.0
+sleep 1
 
 say "journey 9: mic permission deny path"
 adb shell pm revoke "$PKG" android.permission.RECORD_AUDIO

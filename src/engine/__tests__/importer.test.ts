@@ -76,3 +76,36 @@ test('import: non-finite coordinates are dropped, timestamps normalized', () => 
   assert.equal(r.valid[0].people, undefined);
   assert.ok(!isNaN(r.valid[0].timestamp));
 });
+
+test('roundtrip: accepts own export format (timestamp + tz), strips attachment references honestly', () => {
+  // Exactly what the Export button writes: JSON.stringify(store.all).
+  const exported = JSON.stringify([
+    {
+      id: 'sig_x', source: 'camera', confidence: 0.95,
+      type: 'photo', title: 'Lab table', timestamp: 1763990400000,
+      tz: 'Asia/Calcutta', detail: 'whiteboard', place: 'BML C-201',
+      lat: 28.4, lon: 77.1, people: ['Aarav'],
+      attachmentUri: 'file:///data/user/0/app.lifecache.mobile/files/attachments/photo_1.jpg',
+      attachmentName: 'photo_1.jpg', attachmentMime: 'image/jpeg',
+    },
+  ]);
+  const r = parseImport(exported);
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.valid.length, 1);
+  assert.equal(r.valid[0].timestamp, 1763990400000);
+  assert.equal(r.valid[0].tz, 'Asia/Calcutta');
+  assert.equal(r.valid[0].place, 'BML C-201');
+  assert.deepEqual(r.valid[0].people, ['Aarav']);
+  assert.equal(r.valid[0].attachmentUri, undefined);
+  assert.equal(r.attachmentsSkipped, 1);
+});
+
+test('roundtrip: bad timestamps still rejected; unknown timezone dropped but record kept', () => {
+  const bad = parseImport('[{"type":"message","title":"x"}]');
+  assert.equal(bad.valid.length, 0);
+  assert.equal(bad.rejected, 1);
+  const odd = parseImport('[{"type":"message","title":"x","timestamp":1763990400000,"tz":"Mars/Olympus"}]');
+  assert.equal(odd.valid.length, 1);
+  assert.equal(odd.valid[0].tz, undefined);
+  assert.equal(odd.attachmentsSkipped, 0);
+});
