@@ -346,7 +346,9 @@ if tap_switch 1; then
   if [ "$NSEL" -gt 0 ]; then pass "persistent capture notification posted"; else fail "persistent capture notification posted"; fi
   shot r33_location_on.png
   for g in 1 2 3; do inject_loc 77.2$g 28.6$g; sleep 25; done
-  adb shell dumpsys location 2>/dev/null | grep -iE "lifecache|app.lifecache" | head -6 | tee -a "$RES"
+  adb shell dumpsys location > "$OUT/dumpsys_location.txt" 2>&1 || true
+  grep -iE "app.lifecache|gps provider|network provider|fused provider|test" "$OUT/dumpsys_location.txt" | head -12 | tee -a "$RES"
+  adb logcat -d | grep -E "LC-LOC" | tail -12 | tee -a "$RES" || true
   tap "Timeline" && sleep 3
   RC_A=$(rec_count)
   echo "records after location capture: $RC_A (before $RC_B)"

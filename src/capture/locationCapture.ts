@@ -22,23 +22,33 @@ export const LOCATION_TASK = 'lifecache-location-updates';
 // TaskManager tasks must be defined at module scope so the headless
 // background runtime registers them before events arrive.
 TaskManager.defineTask(LOCATION_TASK, async ({ data, error }) => {
+  // [LC-LOC] lines separate scheduler delivery, consent gate and save result.
+  console.warn(`[LC-LOC] task fired error=${error ? String((error as Error).message) : 'none'}`);
   if (error) return;
   // Consent/pause is re-checked on every event: a task event can land just
   // after the user paused, and it must not write.
-  if (!isCaptureActive('location')) return;
+  const active = isCaptureActive('location');
   const { locations } = (data ?? {}) as { locations?: Location.LocationObject[] };
+  console.warn(`[LC-LOC] events=${locations?.length ?? 0} captureActive=${active}`);
+  if (!active) return;
   const loc = locations?.[0];
   if (!loc) return;
-  await store.add({
-    type: 'location',
-    timestamp: Math.round(loc.timestamp ?? Date.now()),
-    title: 'Location update',
-    detail: `${loc.coords.latitude.toFixed(5)}, ${loc.coords.longitude.toFixed(5)}${loc.coords.accuracy ? ` (±${Math.round(loc.coords.accuracy)}m)` : ''}`,
-    lat: loc.coords.latitude,
-    lon: loc.coords.longitude,
-    source: 'sensor',
-    confidence: 0.9,
-  });
+  try {
+    await store.add({
+      type: 'location',
+      timestamp: Math.round(loc.timestamp ?? Date.now()),
+      title: 'Location update',
+      detail: `${loc.coords.latitude.toFixed(5)}, ${loc.coords.longitude.toFixed(5)}${loc.coords.accuracy ? ` (±${Math.round(loc.coords.accuracy)}m)` : ''}`,
+      lat: loc.coords.latitude,
+      lon: loc.coords.longitude,
+      source: 'sensor',
+      confidence: 0.9,
+    });
+    console.warn(`[LC-LOC] saved lat=${loc.coords.latitude} lon=${loc.coords.longitude}`);
+  } catch (e) {
+    console.warn(`[LC-LOC] save failed: ${String((e as Error)?.message)}`);
+    return;
+  }
   await syncControlNotification();
 });
 
