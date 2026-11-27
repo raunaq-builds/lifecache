@@ -210,7 +210,7 @@ if tap_switch 2; then sleep 4; else fail "photo switch found"; fi
 shot p02a_permission_prompt.png
 dump
 if grep -qiE "access photos|photos and videos|access .* media" "$OUT/ui.xml"; then pass "the real Android media permission prompt appears"; else echo "UNCHECKED: media prompt text not matched (may be pre-granted)" | tee -a "$RES"; fi
-{ tap "Allow all" || tap "Allow" || tap "ALLOW" || tap "Allow limited access"; } && sleep 8
+{ tap "ALLOW" || tap "Allow"; } && sleep 8
 shot p02_photos_on.png
 dump
 cp "$OUT/ui.xml" "$OUT/ui_photos_on.xml"
