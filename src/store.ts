@@ -119,11 +119,17 @@ class Store {
     if (this.readFailed) return;
     try {
       await this.adapter.setItem(KEY, JSON.stringify(this.signals));
-      this.persistFailed = false;
+      if (this.persistFailed) {
+        this.persistFailed = false;
+        this.emit();
+      }
     } catch {
       // storage full or unavailable; app keeps working in-memory, but flag it:
       // without a flag, records vanish silently at the next restart.
-      this.persistFailed = true;
+      if (!this.persistFailed) {
+        this.persistFailed = true;
+        this.emit();
+      }
     }
   }
 

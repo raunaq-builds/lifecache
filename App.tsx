@@ -171,7 +171,16 @@ export default function App() {
               </View>
             </LinearGradient>
 
-            <View style={styles.body}>{body()}</View>
+            <View style={styles.body}>{store.hadReadFailure || store.hadPersistFailure ? (
+              <View style={styles.saveWarn} accessibilityRole="alert">
+                <Text style={styles.saveWarnText}>
+                  {store.hadReadFailure
+                    ? 'Your saved records could not be read. A backup copy of them was kept on this phone. Anything you add now will NOT be saved after you close the app.'
+                    : 'The phone could not save your latest records. They are visible now but may be lost when you close the app. Free up storage and try again.'}
+                </Text>
+              </View>
+            ) : null}
+            {body()}</View>
 
             <View style={styles.tabbar}>
               {TABS.map((t) => {
@@ -303,6 +312,8 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  saveWarn: { backgroundColor: '#3A1D1D', borderColor: '#E5484D', borderWidth: 1, borderRadius: 10, marginHorizontal: 12, marginTop: 8, padding: 10 },
+  saveWarnText: { color: '#FFD9D9', fontSize: 13, lineHeight: 18 },
   attachmentImage: {
     width: '100%',
     height: 200,
