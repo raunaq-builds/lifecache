@@ -16,7 +16,7 @@ import { isSampleSignal } from '../data/demoSeed';
 import { SignalRow } from '../components/SignalRow';
 import { wantsWholeDay } from '../engine/aiPrompt';
 import { AiAnswer } from '../components/AiAnswer';
-import { isModelReady, generateAskAnswer } from '../ai/aiEngine';
+import { isModelReady, generateSelectAnswer } from '../ai/aiEngine';
 
 const SUGGESTIONS = [
   'What happened last friday?',
@@ -63,7 +63,7 @@ export function AskScreen({
     const whole = wantsWholeDay(q);
     setRulesOnly(whole && !unk);
     setPartial(a.partial);
-    setAiRun(() => (aiReady && a.matched.length > 0 && !unk && !whole && !a.partial ? () => generateAskAnswer(q, a.matched, Date.now()) : null));
+    setAiRun(() => (aiReady && a.matched.length > 0 && !unk && !whole && !a.partial ? () => generateSelectAnswer(q, a.matched, Date.now()) : null));
   };
 
   // Deep link: #ask?q=garage runs the question on load (web).
@@ -140,7 +140,7 @@ export function AskScreen({
               AI not run: no stored records match this question, so there is nothing to ground an answer in.
             </Text>
           ) : null}
-          {aiRun ? <AiAnswer key={`${asked}-${answer.matched.length}`} run={aiRun} recordHint={answer.matched.length} sampleHint={answer.matched.filter(isSampleSignal).length} /> : null}
+          {aiRun ? <AiAnswer label="AI-SELECTED · RECORD-QUOTED" key={`${asked}-${answer.matched.length}`} run={aiRun} recordHint={answer.matched.length} sampleHint={answer.matched.filter(isSampleSignal).length} /> : null}
           <View style={styles.answerHead}>
             <Text style={styles.answerDate}>{answer.dateLabel}</Text>
             <Text style={styles.answerHeadline}>{answer.headline}</Text>

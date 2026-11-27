@@ -5,6 +5,7 @@
  */
 import { Signal } from '../types';
 import { MAX_CONTEXT_RECORDS, buildAskPrompt, buildRecapPrompt, validateAnswer, wantsWholeDay } from '../engine/aiPrompt';
+import { buildSelectPrompt, composeAnswer, parseSelection, SELECT_GRAMMAR, verifySelection } from '../engine/aiSelect';
 import { getModelStatus, modelPath, MODEL } from './modelManager';
 import { isSampleSignal } from '../data/demoSeed';
 
@@ -184,6 +185,53 @@ export async function generateAskAnswer(question: string, records: Signal[], now
     diagSynthetic(used, p.user, text, verdict);
     return verdict;
   });
+}
+
+/**
+ * Experimental branch path: the model only SELECTS record numbers (grammar-
+ * constrained); the shown text is composed from those records by code. Every
+ * stage is logged for synthetic (SAMPLE) records: [LC-SEL].
+ */
+export async function generateSelectAnswer(question: string, records: Signal[], now: number): Promise<GenResult> {
+  const p = buildSelectPrompt(question, records, now);
+  const synthetic = p.used.length > 0 && p.used.every(isSampleSignal);
+  if (!(await ensureEngine()) || !ctx) throw new Error('Model unavailable');
+  setState('busy');
+  const started = Date.now();
+  try {
+    const res = await ctx.completion(
+      {
+        n_predict: 24,
+        temperature: 0,
+        grammar: SELECT_GRAMMAR,
+        messages: [
+          { role: 'system', content: p.system },
+          { role: 'user', content: p.user },
+        ],
+      } as never,
+      () => {},
+    );
+    const ms = Date.now() - started;
+    const raw = (res.text ?? '').trim();
+    const sel = parseSelection(raw, p.used.length);
+    if (synthetic) console.warn(`[LC-SEL] q="${question}" n=${p.used.length} ms=${ms} raw="${raw}" parsed=${JSON.stringify(sel)}`);
+    if (sel === 'NONE') {
+      if (synthetic) console.warn('[LC-SEL] verdict ABSTAIN (model said NONE)');
+      throw new Error('The on-device model found no record that answers this, so no AI answer is shown. The matching records are listed below.');
+    }
+    if (sel === null) {
+      if (synthetic) console.warn('[LC-SEL] verdict REJECT (not a valid selection)');
+      throw new Error('The on-device model gave an unusable selection, so no AI answer is shown.');
+    }
+    const v = verifySelection(question, p.used, sel, now);
+    if (synthetic) console.warn(`[LC-SEL] verdict ${v.ok ? 'ACCEPT' : 'REJECT ' + v.reason} selected=${JSON.stringify(v.selected.map((s) => s.title))}`);
+    if (!v.ok) throw new Error(`The AI's selection failed the check against your question (${v.reason}), so it is not shown.`);
+    const text = composeAnswer(v.selected, now);
+    if (synthetic) console.warn(`[LC-SEL] shown=${JSON.stringify(text)}`);
+    return { text, tokensPerSec: res.timings?.predicted_per_second ?? 0, ms, truncatedInput: records.length > p.used.length, recordCount: p.used.length };
+  } finally {
+    setState(ctx ? 'idle' : 'error');
+  }
 }
 
 export async function generateRecap(dayLabel: string, records: Signal[], now: number): Promise<GenResult> {

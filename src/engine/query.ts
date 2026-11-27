@@ -115,6 +115,22 @@ export function parseQuery(raw: string, now: number): ParsedQuery {
   return { raw, dayFrom, dayTo, keywords, weekLabel };
 }
 
+/** Whole-word (plus synonym) test used by retrieval; exported so answer checks reuse the exact same rule. */
+export function recordHitsKeyword(s: Signal, k: string): boolean {
+  const tok = `${s.title} ${s.detail ?? ''} ${s.place ?? ''} ${(s.people ?? []).join(' ')} ${s.type}`.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  for (const r of related(k)) {
+    if (tok.some((t) => t === r || (r.length >= 4 && t.startsWith(r)) || (t.length >= 4 && r.startsWith(t)))) return true;
+  }
+  return false;
+}
+
+/** Content keywords of a question (generic words like "stop" removed unless nothing else is left). */
+export function contentKeywords(raw: string, now: number): string[] {
+  const q = parseQuery(raw, now);
+  const c = q.keywords.filter((k) => !GENERIC.has(k));
+  return c.length ? c : q.keywords;
+}
+
 export interface QueryAnswer {
   dateLabel: string;
   matched: Signal[];

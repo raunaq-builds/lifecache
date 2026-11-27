@@ -13,11 +13,13 @@ export function AiAnswer({
   run,
   recordHint,
   sampleHint = 0,
+  label = 'AI (ON-DEVICE)',
 }: {
   run: () => Promise<GenResult>;
   recordHint: number;
   /** how many of the records are seeded sample data, not the user's own */
   sampleHint?: number;
+  label?: string;
 }) {
   const [phase, setPhase] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
   const [result, setResult] = useState<GenResult | null>(null);
@@ -54,7 +56,7 @@ export function AiAnswer({
   return (
     <Card style={{ marginBottom: 12 }}>
       <View style={styles.head}>
-        <Badge label="AI (ON-DEVICE)" color={theme.violet} filled />
+        <Badge label={label} color={theme.violet} filled />
         <Text style={styles.grounded}>grounded in {recordHint} record{recordHint === 1 ? '' : 's'}{sampleHint > 0 ? ` (${sampleHint} SAMPLE)` : ''}</Text>
       </View>
       {phase === 'idle' ? (
