@@ -16,6 +16,7 @@ import { Card, SectionLabel, Badge } from '../components/ui';
 import { daysWithSignals } from '../engine/recap';
 import { parseImport, IMPORT_MAX_RECORDS } from '../engine/importer';
 import { AiSection } from '../components/AiSection';
+import { SearchSection } from '../components/SearchSection';
 import { CaptureSection } from '../components/CaptureSection';
 import * as Clipboard from 'expo-clipboard';
 
@@ -105,6 +106,7 @@ export function SettingsScreen({
 
       <CaptureSection />
       <View style={{ height: 8 }} />
+      <SearchSection />
       <AiSection />
       <View style={{ height: 8 }} />
 

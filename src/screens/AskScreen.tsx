@@ -17,6 +17,9 @@ import { SignalRow } from '../components/SignalRow';
 import { wantsWholeDay } from '../engine/aiPrompt';
 import { AiAnswer } from '../components/AiAnswer';
 import { isModelReady, generateAskAnswer } from '../ai/aiEngine';
+import { embedReady, embedQuestionAndRecords } from '../ai/embedder';
+import { semanticAnswer, SemanticResult } from '../engine/semantic';
+import { runSemBatch } from '../ai/semBatch';
 
 const SUGGESTIONS = [
   'What happened last friday?',
@@ -47,10 +50,33 @@ export function AskScreen({
   const [unknownWord, setUnknownWord] = useState<string | null>(null);
   const [rulesOnly, setRulesOnly] = useState(false);
   const [partial, setPartial] = useState(false);
+  const [sem, setSem] = useState<{ phase: 'off' | 'running' | 'done' | 'failed'; res?: SemanticResult; ms?: number }>({ phase: 'off' });
+  const [batchMsg, setBatchMsg] = useState('');
+  const askSeq = useRef(0);
 
   const ask = (q: string) => {
     if (!q.trim()) return;
+    if (q.trim() === 'lcsembatch') {
+      // Evaluation hook: runs the fixed question set through the semantic path, SAMPLE records only.
+      if (signals.length > 0 && signals.every(isSampleSignal)) {
+        runSemBatch(signals, setBatchMsg).catch((e) => setBatchMsg('Batch failed: ' + String(e?.message ?? e)));
+      } else setBatchMsg('Batch not run: only for the built-in SAMPLE records.');
+      return;
+    }
     const a = answerQuery(q, signals, Date.now());
+    const seq = ++askSeq.current;
+    setSem({ phase: 'off' });
+    if (Platform.OS !== 'web') {
+      embedReady().then(async (ok) => {
+        if (!ok || seq !== askSeq.current) return;
+        setSem({ phase: 'running' });
+        const now = Date.now();
+        const e = await embedQuestionAndRecords(q, signals);
+        if (seq !== askSeq.current) return;
+        if (!e.ok || !e.qVec || !e.vecs) { setSem({ phase: 'failed' }); return; }
+        setSem({ phase: 'done', res: semanticAnswer(q, signals, now, e.qVec, e.vecs), ms: e.ms });
+      }).catch(() => seq === askSeq.current && setSem({ phase: 'failed' }));
+    }
     setAnswer(a);
     setAsked(q);
     // AI answers use the same matched records the rules engine found -
@@ -106,6 +132,7 @@ export function AskScreen({
         </Pressable>
       </View>
 
+      {batchMsg ? <Text style={{ color: theme.inferred, fontSize: 13, marginBottom: 8 }}>{batchMsg}</Text> : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips}>
         {SUGGESTIONS.map((s) => (
           <Chip key={s} label={s} onPress={() => { setText(s); ask(s); }} />
@@ -139,6 +166,29 @@ export function AskScreen({
             <Text style={{ color: theme.textDim, fontSize: 12, marginBottom: 8 }}>
               AI not run: no stored records match this question, so there is nothing to ground an answer in.
             </Text>
+          ) : null}
+          {sem.phase === 'running' ? (
+            <Card style={{ marginBottom: 12 }}><Text style={styles.emptyText}>AI semantic search running on this device...</Text></Card>
+          ) : null}
+          {sem.phase === 'failed' ? (
+            <Text style={{ color: theme.textDim, fontSize: 12, marginBottom: 8 }}>AI semantic search could not run; showing keyword results only.</Text>
+          ) : null}
+          {sem.phase === 'done' && sem.res ? (
+            <Card style={{ marginBottom: 12 }}>
+              <Text style={styles.semTag}>{sem.res.mode === 'abstain' ? 'AI SEMANTIC SEARCH · NO CONFIDENT MATCH' : sem.res.mode === 'day' ? 'DAY FROM YOUR RECORDS' : 'AI SUGGESTED MATCH · A GUESS, NOT CONFIRMED'}</Text>
+              {sem.res.mode === 'abstain' ? (
+                <Text style={styles.emptyText}>{sem.res.reason} Nothing is claimed. The keyword results below are shown for reference only and may not answer your question.</Text>
+              ) : (
+                <>
+                  {sem.res.mode === 'ranked' ? (
+                    <Text style={styles.emptyText}>Closest record{sem.res.shown.length > 1 ? 's' : ''} by meaning (on-device search, not generated text). It may be wrong: check the record itself.{sem.ms ? ` ${(sem.ms / 1000).toFixed(1)}s.` : ''}</Text>
+                  ) : null}
+                  {sem.res.shown.map((s2, i) => (
+                    <SignalRow key={s2.id} signal={s2} onPress={() => onSelectSignal(s2)} />
+                  ))}
+                </>
+              )}
+            </Card>
           ) : null}
           {aiRun ? <AiAnswer key={`${asked}-${answer.matched.length}`} run={aiRun} recordHint={answer.matched.length} sampleHint={answer.matched.filter(isSampleSignal).length} /> : null}
           <View style={styles.answerHead}>
@@ -242,6 +292,7 @@ const styles = StyleSheet.create({
   badgeRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
   recapLine: { color: theme.textDim, fontSize: 13, lineHeight: 20 },
   emptyText: { color: theme.textDim, fontSize: 13, lineHeight: 19 },
+  semTag: { color: theme.violet, fontSize: 11, fontWeight: '800', letterSpacing: 1, marginBottom: 6 },
   hint: { alignItems: 'center', paddingVertical: 40, gap: 10 },
   hintIcon: { fontSize: 30, color: theme.violet },
   hintText: { color: theme.textFaint, fontSize: 12, textAlign: 'center', maxWidth: 280, lineHeight: 18 },
