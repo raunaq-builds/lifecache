@@ -31,6 +31,8 @@ export interface Signal {
   attachmentMime?: string;
   /** Stable id from the capture source (photo asset id, calendar instance id). Used to never import the same item twice. */
   externalId?: string;
+  /** Set by the device calendar for all-day entries. Absent for other records. */
+  allDay?: boolean;
   /** manual/sensor/import = direct evidence. inferred = system-generated. */
   source: Source;
   /** 0..1. Evidence captured from a real source is 0.9-1.0. Inferences are lower. */

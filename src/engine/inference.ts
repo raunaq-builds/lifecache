@@ -138,7 +138,7 @@ export function detectContradictions(evidence: Signal[]): Contradiction[] {
             kind: 'impossible-travel',
             reason: `${km.toFixed(0)} km in ${Math.round(
               dtH * 60,
-            )} min (${Math.round(kmh)} km/h) between "${a.title}" and "${b.title}".`,
+            )} min (${Math.round(kmh)} km/h, faster than a commercial flight) between "${a.title}" and "${b.title}".`,
             suggestion:
               'Check the timestamp or location of one of these records. One fix is probably wrong or from another device.',
           });
@@ -147,12 +147,14 @@ export function detectContradictions(evidence: Signal[]): Contradiction[] {
     }
   }
 
-  // Overlapping calendar commitments: every pair, not just neighbours, and
-  // entries that start together count. All-day style spans (over 12 h) overlap
-  // everything by nature and are skipped; identical duplicates (same title and
+  // Possible overlaps between calendar entries: every pair, not just neighbours,
+  // and entries that start together count. Entries the calendar marks all-day are
+  // skipped, and so are spans over 12 h, which are treated as background entries
+  // (a stay, a trip) rather than something attended exclusively. That 12 h line is
+  // a judgement call, not a rule from the calendar; identical duplicates (same title and
   // time, e.g. the same entry in two calendars) are not contradictions.
   const cal = sorted.filter(
-    (s) => s.type === 'calendar' && (s.endTime == null || s.endTime - s.timestamp <= 12 * 3600000),
+    (s) => s.type === 'calendar' && !s.allDay && (s.endTime == null || s.endTime - s.timestamp <= 12 * 3600000),
   );
   for (let i = 0; i < cal.length; i++) {
     for (let j = i + 1; j < cal.length; j++) {
@@ -165,7 +167,7 @@ export function detectContradictions(evidence: Signal[]): Contradiction[] {
         id: `con-${a.id}-${b.id}`,
         signalIds: [a.id, b.id],
         kind: 'overlap',
-        reason: `"${a.title}" and "${b.title}" overlap in time.`,
+        reason: `Possible conflict: "${a.title}" and "${b.title}" overlap in time.`,
         suggestion: 'You likely attended only one. Edit or delete the other.',
       });
     }

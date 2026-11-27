@@ -274,3 +274,12 @@ test('B7/B8 import: endTime survives export/import, bad coordinates are dropped'
   assert.equal(r.valid[2].lat, undefined);
   assert.equal(r.valid[3].lat, 10);
 });
+
+test('all-day flag from the calendar is honoured (explicit data, not a duration guess)', () => {
+  const t = new Date('2026-11-20T00:00:00+05:30').getTime();
+  const allDay = mk({ id: 'AD', type: 'calendar', title: 'Birthday', timestamp: t, endTime: t + 8 * 3600000, allDay: true });
+  const timed = mk({ id: 'T', type: 'calendar', title: 'Dentist', timestamp: t + 3600000, endTime: t + 2 * 3600000 });
+  assert.equal(detectContradictions([allDay, timed]).length, 0);
+  const same = { ...allDay, allDay: undefined };
+  assert.equal(detectContradictions([same, timed]).length, 1, 'without the flag a short overlapping entry is a possible conflict');
+});

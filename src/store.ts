@@ -61,6 +61,7 @@ export interface NewSignal {
   /** Original IANA zone, preserved on export/import roundtrip. */
   tz?: string;
   externalId?: string;
+  allDay?: boolean;
   endTime?: number;
   attachmentUri?: string;
   attachmentName?: string;

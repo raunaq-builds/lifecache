@@ -38,6 +38,7 @@ export function mapCalendarEvent(e: DeviceCalendarEvent): NewSignal | null {
     detail: e.allDay ? 'All-day entry from the device calendar' : 'Entry from the device calendar',
     ...(place ? { place: place.slice(0, 200) } : {}),
     ...(e.timeZone ? { tz: e.timeZone } : {}),
+    ...(e.allDay ? { allDay: true } : {}),
     source: 'sensor',
     confidence: 0.9,
     externalId: `cal:${key}`,
