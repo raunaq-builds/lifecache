@@ -229,6 +229,7 @@ tap "Data" && sleep 3
 say "allow path"
 tap_scroll "Calendar import" && sleep 4
 tap "Allow" && sleep 8
+adb shell dumpsys package "$PKG" | grep -E "CALENDAR.*granted" | tee -a "$RES"
 shot c02_calendar_on.png
 dump
 MSG=$(grep -oiE "Calendar: [0-9]+ entr[a-z]* from the last 30 days imported" "$OUT/ui.xml" | head -1)
