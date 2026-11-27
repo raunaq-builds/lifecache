@@ -24,6 +24,24 @@ const STOP = new Set(
   ('what,happened,did,do,was,were,is,the,a,an,my,me,i,on,at,in,during,of,to,for,when,where,show,tell,about,with,and,or,that,this,go,went,had,have,has,there,here,day,please,kya,ka,ki,hai,tha,thi,mein,ko,se,par,pe,bata,batao,dikhao,anyone,anybody,anything,something,everything,any,all,can,you,how,much,many,long,time,from,get,got,does,done,are,been,ever,again,also,which,who,whom,whose,why,yes,last,next,previous,pichhle,pichla,week,weeks,this'.split(',')),
 );
 
+const SYN_GROUPS: string[][] = [
+  ['eat', 'ate', 'eating', 'food', 'meal', 'lunch', 'dinner', 'breakfast', 'restaurant', 'cafe', 'dhaba', 'snack'],
+  ['car', 'vehicle', 'auto'],
+  ['hotel', 'stay', 'lodge', 'checkin', 'checked'],
+  ['fix', 'repair', 'mechanic', 'garage', 'workshop', 'motors'],
+  ['text', 'message', 'sms', 'texted'],
+  ['photo', 'picture', 'pic', 'image', 'photos'],
+  ['voice', 'audio', 'recording', 'memo', 'recorded'],
+  ['call', 'phone', 'called'],
+  ['pay', 'paid', 'bill', 'receipt', 'payment'],
+];
+const GENERIC = new Set(['stop', 'visit', 'place', 'trip', 'event', 'record', 'records', 'thing', 'things']);
+function related(k: string): Set<string> {
+  const s = new Set([k]);
+  for (const g of SYN_GROUPS) if (g.includes(k)) g.forEach((x) => s.add(x));
+  return s;
+}
+
 function lastWeekday(weekday: number, now: number, goBackOneExtra: boolean): number {
   const today = dayStart(now);
   const todayWd = new Date(today).getDay();
@@ -107,6 +125,8 @@ export interface QueryAnswer {
   emptyText?: string;
   /** Question words that no record in the asked date range mentions. */
   unsupported: string[];
+  /** True when no single record satisfies every question word together. */
+  partial: boolean;
 }
 
 /** Answer a question from the user's actual stored records. */
@@ -118,24 +138,33 @@ export function answerQuery(raw: string, all: Signal[], now: number): QueryAnswe
   }
   let matched = pool;
   const unsupported: string[] = [];
+  let partialMatch = false;
   if (q.keywords.length) {
     // Whole-word matching (a prefix of 4+ letters covers plurals): "eat" must
     // not match "created". Every question word must be backed by some record.
     const tokensOf = (s: Signal) =>
       `${s.title} ${s.detail ?? ''} ${s.place ?? ''} ${(s.people ?? []).join(' ')} ${s.type}`.toLowerCase().match(/[a-z0-9]+/g) ?? [];
-    const hit = (k: string, tok: string) =>
-      tok === k || (k.length >= 4 && tok.startsWith(k)) || (tok.length >= 4 && k.startsWith(tok));
+    const hit = (k: string, tok: string) => {
+      for (const r of related(k)) {
+        if (tok === r || (r.length >= 4 && tok.startsWith(r)) || (tok.length >= 4 && r.startsWith(tok))) return true;
+      }
+      return false;
+    };
+    const content = q.keywords.filter((k) => !GENERIC.has(k));
+    const kws = content.length ? content : q.keywords;
     const toks = pool.map((s) => ({ s, tok: tokensOf(s) }));
-    for (const k of q.keywords) if (!toks.some((x) => x.tok.some((w) => hit(k, w)))) unsupported.push(k);
+    for (const k of kws) if (!toks.some((x) => x.tok.some((w) => hit(k, w)))) unsupported.push(k);
     const scored = toks
       .map(({ s, tok }) => {
-        let score = 0;
-        for (const k of q.keywords) if (tok.some((w) => hit(k, w))) score += k.length;
-        return { s, score };
+        let score = 0, all = true;
+        for (const k of kws) { if (tok.some((w) => hit(k, w))) score += k.length; else all = false; }
+        return { s, score, all };
       })
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score);
-    matched = scored.map((x) => x.s);
+    const strict = scored.filter((x) => x.all);
+    partialMatch = kws.length > 1 && strict.length === 0;
+    matched = (strict.length ? strict : scored).map((x) => x.s);
   }
   matched = [...matched].sort((a, b) => a.timestamp - b.timestamp);
 
@@ -151,6 +180,7 @@ export function answerQuery(raw: string, all: Signal[], now: number): QueryAnswe
       evidenceCount: 0,
       inferredCount: 0,
       unsupported,
+      partial: false,
       emptyText: unsupported.length
         ? `Nothing in your records${q.dayFrom != null ? ' for that period' : ''} mentions: ${unsupported.join(', ')}. Not enough evidence to answer.`
         : 'No stored records match that. Try another day, or add what you remember from the + tab.',
@@ -169,5 +199,6 @@ export function answerQuery(raw: string, all: Signal[], now: number): QueryAnswe
     evidenceCount: ev.length,
     inferredCount: inf.length,
     unsupported,
+    partial: partialMatch,
   };
 }

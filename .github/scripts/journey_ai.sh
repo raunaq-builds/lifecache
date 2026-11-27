@@ -314,8 +314,24 @@ if tap_scroll "Download model"; then
   fi
   tap "Ask" && sleep 4
   shot r38b_ask_ready.png
+  # whole-day question: must be a labelled rules answer, no Generate button
   tap_retry "Where was I on 20 nov?" || true
-  sleep 2
+  sleep 3
+  shot r38c_wholeday_rules.png
+  if has "Rules answer, not AI" && ! has "Generate AI answer"; then pass "whole-day question shows labelled rules answer, no AI generate"; else fail "whole-day question shows labelled rules answer, no AI generate"; fi
+  # focused question: the model path
+  FQ_XY=$(dump; find_node "Where was I on 20 nov?") || true
+  if [ -n "${FQ_XY:-}" ]; then
+    adb shell input tap $FQ_XY; sleep 1
+    adb shell input keyevent KEYCODE_MOVE_END
+    for k in $(seq 1 40); do adb shell input keyevent KEYCODE_DEL; done
+    adb shell input text "What%shappened%sduring%sthe%sgarage%sstop"
+    sleep 1
+    adb shell input keyevent KEYCODE_ENTER
+    sleep 4
+    kbd_off
+  fi
+  shot r38d_focused_question.png
   if tap_retry "Generate AI answer"; then
     GEN_OK=0
     for i in $(seq 1 36); do

@@ -14,6 +14,7 @@ import { answerQuery, QueryAnswer } from '../engine/query';
 import { Card, Chip, SectionLabel, Badge } from '../components/ui';
 import { isSampleSignal } from '../data/demoSeed';
 import { SignalRow } from '../components/SignalRow';
+import { wantsWholeDay } from '../engine/aiPrompt';
 import { AiAnswer } from '../components/AiAnswer';
 import { isModelReady, generateAskAnswer } from '../ai/aiEngine';
 
@@ -44,6 +45,8 @@ export function AskScreen({
   }, []);
 
   const [unknownWord, setUnknownWord] = useState<string | null>(null);
+  const [rulesOnly, setRulesOnly] = useState(false);
+  const [partial, setPartial] = useState(false);
 
   const ask = (q: string) => {
     if (!q.trim()) return;
@@ -57,7 +60,10 @@ export function AskScreen({
     // so wrap it: the state must hold the runner, not the result of running it.
     const unk = a.unsupported.length ? a.unsupported.join(', ') : null;
     setUnknownWord(unk);
-    setAiRun(() => (aiReady && a.matched.length > 0 && !unk ? () => generateAskAnswer(q, a.matched, Date.now()) : null));
+    const whole = wantsWholeDay(q);
+    setRulesOnly(whole && !unk);
+    setPartial(a.partial);
+    setAiRun(() => (aiReady && a.matched.length > 0 && !unk && !whole && !a.partial ? () => generateAskAnswer(q, a.matched, Date.now()) : null));
   };
 
   // Deep link: #ask?q=garage runs the question on load (web).
@@ -117,6 +123,16 @@ export function AskScreen({
           {aiReady && answer.matched.length > 0 && unknownWord ? (
             <Text style={{ color: theme.textDim, fontSize: 12, marginBottom: 8 }}>
               AI not run: no record mentions "{unknownWord}", so the records below only partly match and cannot answer the whole question.
+            </Text>
+          ) : null}
+          {aiReady && answer.matched.length > 0 && rulesOnly ? (
+            <Text style={{ color: theme.textDim, fontSize: 12, marginBottom: 8 }}>
+              Rules answer, not AI: whole-day questions are answered from your records directly because the small on-device model cannot summarise a day reliably.
+            </Text>
+          ) : null}
+          {aiReady && answer.matched.length > 0 && partial && !unknownWord ? (
+            <Text style={{ color: theme.textDim, fontSize: 12, marginBottom: 8 }}>
+              AI not run: no single record matches every part of the question; these records match only part of it.
             </Text>
           ) : null}
           {aiReady && answer.matched.length === 0 ? (
