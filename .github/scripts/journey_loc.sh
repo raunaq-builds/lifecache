@@ -61,6 +61,9 @@ PYEOF
 
 tap(){
   dump
+  if [ "$1" != "Wait" ] && grep -qiE "(Quickstep|Pixel Launcher) isn't responding" "$OUT/ui.xml"; then
+    local wxy; wxy=$(find_node "Wait") && adb shell input tap $wxy && echo "launcher ANR dialog: tapped Wait" && sleep 5 && dump
+  fi
   local xy
   xy=$(find_node "$1") || { echo "TAP MISS: $1"; return 1; }
   adb shell input tap $xy
@@ -84,7 +87,7 @@ anr_guard(){
     shot anr_lifecache.png
     echo "LIFECACHE ANR DETECTED" | tee -a "$RES"
   fi
-  if has "Quickstep isn't responding"; then
+  if has "Quickstep isn't responding" || has "Pixel Launcher isn't responding"; then
     echo "launcher ANR dialog seen; tapping Wait"
     tap "Wait" && sleep 6
   fi

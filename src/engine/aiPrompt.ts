@@ -91,6 +91,7 @@ export interface Validation {
   reason?: string;
 }
 
+const dateWords = (ts: number) => { const d = new Date(ts); return `${d.getDate()} ${d.toLocaleString('en-US', { month: 'long' })} ${d.toLocaleString('en-US', { month: 'short' })} ${d.toLocaleString('en-US', { weekday: 'long' })} ${d.toLocaleString('en-US', { weekday: 'short' })}`; };
 const ALLOWED = new Set(['left','texted','recorded','took','reached','drove','were','arrived','stopped','went','packed','saved','sent','called','near','while','started','headed','location','update','note','photo','voice','message','stayed','spent']);
 const stemIn = (w: string, c: Set<string>) => [...c].some((x) => x.slice(0, 4) === w.slice(0, 4));
 const TIME_RE_SPLIT = /\b\d{1,2}:\d{2}\s?[ap]\.?m\.?/gi;
@@ -137,7 +138,7 @@ export function validateAnswer(
   if (opts.mode === 'sentences') {
     const corpus = new Set(
       records
-        .flatMap((s) => [s.title, s.place ?? '', s.detail ?? '', (s.people ?? []).join(' '), SIGNAL_META[s.type]?.label ?? s.type, s.source ?? ''])
+        .flatMap((s) => [s.title, s.place ?? '', s.detail ?? '', (s.people ?? []).join(' '), SIGNAL_META[s.type]?.label ?? s.type, s.source ?? '', dateWords(s.timestamp)])
         .join(' ')
         .toLowerCase()
         .match(/[a-z0-9]+/g) ?? [],
