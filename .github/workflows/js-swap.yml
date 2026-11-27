@@ -14,6 +14,10 @@ on:
         required: true
         type: string
 
+permissions:
+  contents: read
+  actions: read
+
 jobs:
   swap:
     runs-on: ubuntu-latest
@@ -33,12 +37,12 @@ jobs:
           git fetch --depth=200 origin main || true
           git diff --stat "$BASE_SHA" HEAD -- package.json package-lock.json app.json app.config.* plugins 2>&1 | tail -5 || true
           echo "native-relevant diff above (empty means none)"
-      - uses: actions/download-artifact@v4
-        with:
-          name: lifecache-native-apk
-          run-id: ${{ inputs.base_run_id }}
-          github-token: ${{ github.token }}
-          path: base
+      - name: Download base APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "${{ inputs.base_run_id }}" -n lifecache-native-apk -D base
+          ls -l base
       - name: Compile JS to Hermes bytecode
         run: |
           mkdir -p out/assets
