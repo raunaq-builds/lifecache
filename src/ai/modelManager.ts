@@ -11,14 +11,14 @@ import * as FileSystem from 'expo-file-system/legacy';
  */
 
 export const MODEL = {
-  name: 'Qwen2.5 1.5B Instruct (Q4_K_M)',
+  name: 'On-device AI model',
   url: 'https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf',
   /** Exact bytes from the HuggingFace model API (verified 2026-11-27). */
   sizeBytes: 1117320736,
   sizeLabel: '1.12 GB',
   /** Heuristic free-RAM need stated to the user; measured on the emulator run. */
   ramLabel: '~1.5 GB free RAM recommended',
-  license: 'Apache 2.0 (Qwen)',
+  license: 'Apache 2.0',
 } as const;
 
 export function modelPath(): string {
