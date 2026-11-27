@@ -214,6 +214,17 @@ echo "MEDIASTORE query (fixtures indexed?):" | tee -a "$RES"
 adb shell "content query --uri content://media/external/images/media --projection _display_name:date_added:date_taken:relative_path" | tr -d '\r' | grep -E "LCTEST" | tee -a "$RES" || echo "MEDIASTORE: no LCTEST rows" | tee -a "$RES"
 MS=$(adb shell "content query --uri content://media/external/images/media --projection _display_name" | tr -d '\r' | grep -c LCTEST || true)
 echo "MEDIASTORE fixture rows: $MS" | tee -a "$RES"
+echo "MEDIASTORE rows before date_taken set:" | tee -a "$RES"
+adb shell "content query --uri content://media/external/images/media --projection _id:_display_name:date_added:date_taken" | tr -d '\r' | grep LCTEST | tee -a "$RES" || echo "(none)" | tee -a "$RES"
+# Real new photos carry date_taken = capture time (now). The app filters and sorts on date_taken
+# (expo-media-library), so give the pushed fixtures a date_taken of now, like a fresh capture.
+NOWMS=$(( $(date +%s) * 1000 ))
+for ID in $(adb shell "content query --uri content://media/external/images/media --projection _id:_display_name" | tr -d '\r' | grep LCTEST | sed -n 's/.*_id=\([0-9]*\),.*/\1/p'); do
+  adb shell "content update --uri content://media/external/images/media/$ID --bind date_taken:l:$NOWMS" | tee -a "$RES" || true
+done
+echo "MEDIASTORE rows after date_taken set:" | tee -a "$RES"
+adb shell "content query --uri content://media/external/images/media --projection _id:_display_name:date_taken" | tr -d '\r' | grep LCTEST | tee -a "$RES" || echo "(none)" | tee -a "$RES"
+sleep 3
 
 dump; if has "Scan now"; then :; else adb shell input swipe 540 1500 540 900; sleep 2; fi
 tap "Scan now" && sleep 10
