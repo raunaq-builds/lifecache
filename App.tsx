@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
+  Dimensions,
   View,
   Text,
   StyleSheet,
@@ -195,7 +196,7 @@ export default function App() {
             <SafeAreaView edges={['bottom']} style={styles.modalSafe}>
             <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
               {selected ? (
-                <View style={{ flexShrink: 1 }}>
+                <View>
                 <ScrollView style={styles.modalScroll} keyboardShouldPersistTaps="handled">
                   <Text style={styles.modalKicker}>
                     {SIGNAL_META[selected.type].label} · {fmtDateLabel(selected.timestamp)}
@@ -372,7 +373,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalSafe: { width: '100%', alignItems: 'center' },
-  modalScroll: { flexGrow: 0, flexShrink: 1 },
+  modalScroll: { flexGrow: 0, maxHeight: Math.round(Dimensions.get('window').height * 0.55) },
   modalCard: {
     backgroundColor: theme.bgSoft,
     borderTopLeftRadius: 24,
@@ -383,7 +384,6 @@ const styles = StyleSheet.create({
     paddingBottom: 22,
     width: '100%',
     maxWidth: 520,
-    maxHeight: '88%',
   },
   modalKicker: {
     color: theme.accent,

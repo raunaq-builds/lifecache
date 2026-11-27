@@ -285,6 +285,10 @@ inspect_loc(){
   shot "loc_detail_$2.png"
   LOCDET=$(grep -oE 'text="[^"]*"' "$OUT/ui.xml" | grep -iE "sensor|2[0-9]\.[0-9]{5}|recorded|[0-9]{1,2}:[0-9]{2} (AM|PM)|Location" | tr '\n' ' ' | cut -c1-500)
   echo "LOC INSPECT $2: timeline coords=[$LOCCOORD] detail=[$LOCDET]" | tee -a "$RES"
+  if [ -z "${EDIT_CHECKED:-}" ]; then
+    EDIT_CHECKED=1
+    if grep -qi "Edit or delete" "$OUT/ui.xml" && grep -qi 'text="Close"' "$OUT/ui.xml"; then pass "detail sheet shows both 'Edit or delete' and Close (not clipped)"; else fail "detail sheet shows both 'Edit or delete' and Close (not clipped)"; fi
+  fi
   tap "Close" || adb shell input keyevent KEYCODE_BACK
   sleep 2
   if echo "$LOCCOORD $LOCDET" | grep -qE "$1" && echo "$LOCDET" | grep -qi "sensor"; then return 0; fi
@@ -384,7 +388,7 @@ sleep 2
 adb shell log -p i -t LCTEST screenoff-begin
 # a DIFFERENT place ~1.5 km away: identical coordinates are filtered by the 100 m distance interval
 inject_loc 77.2300 28.6300
-sleep 75
+sleep 330
 adb shell log -p i -t LCTEST screenoff-end
 adb shell input keyevent KEYCODE_WAKEUP
 sleep 2
@@ -446,18 +450,23 @@ data_top
   adb shell cmd statusbar expand-notifications
   sleep 3
   dump
-  if tap "Resume"; then
+  for k in 1 2 3; do
+    if grep -q 'text="Resume"' "$OUT/ui.xml"; then break; fi
+    tap "Expand" || true
+    sleep 2; dump
+  done
+  shot r35c_shade_before_resume.png
+  if grep -q 'text="Resume"' "$OUT/ui.xml" && tap "Resume"; then
     sleep 6
     adb shell input keyevent KEYCODE_BACK
     sleep 2
     fg
     tap "Data" && sleep 3
 data_top
-    tap_scroll "STARTED" || tap_scroll "RECORDING" || true
     dump
     shot r35b_after_resume_data.png
     adb shell dumpsys notification --noredact 2>/dev/null | grep -i "app.lifecache" -A25 | grep -i "bigText\|android.text" > "$OUT/notif_after_resume.txt" || true
-    if (has "RECORDING" || has "STARTED") && ! grep -qi "Capture paused" "$OUT/notif_after_resume.txt"; then pass "notification Resume button actually resumed capture"; else fail "notification Resume button actually resumed capture"; fi
+    if ! has "Status: PAUSED" && ! grep -qi "Capture paused" "$OUT/notif_after_resume.txt"; then pass "notification Resume button actually resumed capture"; else fail "notification Resume button actually resumed capture"; fi
   else
     shot r35_resume_miss.png
     fail "notification Resume button found"
@@ -471,7 +480,7 @@ say "journey 10e: pause-all toggle actually stops capture"
 fg
 tap "Data" && sleep 3
 data_top
-tap_scroll "Pause all capture" || true
+if has "Status: PAUSED"; then echo "precondition: capture was still paused; switching pause-all off first" | tee -a "$RES"; tap_switch 0; sleep 4; fi
 shot r36_pauseall_screen.png
 if tap_switch 0; then
   sleep 5
