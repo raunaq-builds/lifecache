@@ -6,6 +6,7 @@
 import { Signal } from '../types';
 import { MAX_CONTEXT_RECORDS, buildAskPrompt, buildRecapPrompt, validateAnswer, wantsWholeDay } from '../engine/aiPrompt';
 import { buildSelectPrompt, composeAnswer, parseSelection, SELECT_GRAMMAR, verifySelection } from '../engine/aiSelect';
+import { buildParseSystem, PARSE_GRAMMAR } from '../engine/aiParse';
 import { getModelStatus, modelPath, MODEL } from './modelManager';
 import { isSampleSignal } from '../data/demoSeed';
 
@@ -229,6 +230,29 @@ export async function generateSelectAnswer(question: string, records: Signal[], 
     const text = composeAnswer(v.selected, now);
     if (synthetic) console.warn(`[LC-SEL] shown=${JSON.stringify(text)}`);
     return { text, tokensPerSec: res.timings?.predicted_per_second ?? 0, ms, truncatedInput: records.length > p.used.length, recordCount: p.used.length };
+  } finally {
+    setState(ctx ? 'idle' : 'error');
+  }
+}
+
+export async function generateParse(question: string, now: number): Promise<{ raw: string; ms: number }> {
+  if (!(await ensureEngine()) || !ctx) throw new Error('Model unavailable');
+  setState('busy');
+  const started = Date.now();
+  try {
+    const res = await ctx.completion(
+      {
+        n_predict: 110,
+        temperature: 0,
+        grammar: PARSE_GRAMMAR,
+        messages: [
+          { role: 'system', content: buildParseSystem(now) },
+          { role: 'user', content: `Q: ${question}` },
+        ],
+      } as never,
+      () => {},
+    );
+    return { raw: (res.text ?? '').trim(), ms: Date.now() - started };
   } finally {
     setState(ctx ? 'idle' : 'error');
   }

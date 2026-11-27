@@ -17,6 +17,7 @@ import { SignalRow } from '../components/SignalRow';
 import { wantsWholeDay } from '../engine/aiPrompt';
 import { AiAnswer } from '../components/AiAnswer';
 import { isModelReady, generateSelectAnswer } from '../ai/aiEngine';
+import { runBatch } from '../ai/parseBatch';
 
 const SUGGESTIONS = [
   'What happened last friday?',
@@ -47,9 +48,17 @@ export function AskScreen({
   const [unknownWord, setUnknownWord] = useState<string | null>(null);
   const [rulesOnly, setRulesOnly] = useState(false);
   const [partial, setPartial] = useState(false);
+  const [batchMsg, setBatchMsg] = useState('');
 
   const ask = (q: string) => {
     if (!q.trim()) return;
+    if (q.trim() === 'lcbatchrun') {
+      // EXPERIMENT hook (exp-parse): one-session query-understanding batch, SAMPLE records only.
+      if (aiReady && signals.length > 0 && signals.every(isSampleSignal)) {
+        runBatch(signals, setBatchMsg).catch((e) => setBatchMsg('Batch failed: ' + String(e?.message ?? e)));
+      } else setBatchMsg('Batch not run: needs the downloaded model and only SAMPLE records.');
+      return;
+    }
     const a = answerQuery(q, signals, Date.now());
     setAnswer(a);
     setAsked(q);
@@ -106,6 +115,7 @@ export function AskScreen({
         </Pressable>
       </View>
 
+      {batchMsg ? <Text style={{ color: theme.inferred, fontSize: 13, marginBottom: 8 }}>{batchMsg}</Text> : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips}>
         {SUGGESTIONS.map((s) => (
           <Chip key={s} label={s} onPress={() => { setText(s); ask(s); }} />
