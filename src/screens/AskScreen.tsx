@@ -50,9 +50,9 @@ export function AskScreen({
     // AI answers use the same matched records the rules engine found -
     // the model only restates what is in front of it. With zero matches
     // the model gets an empty record list and must say so (honesty test).
-    setAiRun(
-      aiReady ? () => generateAskAnswer(q, a.matched, Date.now()) : null,
-    );
+    // React treats a function passed to setState as an updater and CALLS it,
+    // so wrap it: the state must hold the runner, not the result of running it.
+    setAiRun(() => (aiReady ? () => generateAskAnswer(q, a.matched, Date.now()) : null));
   };
 
   // Deep link: #ask?q=garage runs the question on load (web).
