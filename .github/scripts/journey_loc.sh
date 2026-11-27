@@ -421,7 +421,7 @@ if tap "Pause"; then
   else
     fail "notification Pause button actually paused capture"
   fi
-  if adb shell dumpsys notification 2>/dev/null | grep -qi "paused"; then
+  if grep -qi "Capture paused" "$OUT/notif_after_pause.txt"; then
     pass "notification status reflects paused state"
   else
     fail "notification status reflects paused state"
@@ -439,7 +439,8 @@ if tap "Pause"; then
     tap "Data" && sleep 3
     tap_scroll "STARTED" || tap_scroll "RECORDING" || true
     dump
-    if has "RECORDING" || has "STARTED"; then pass "notification Resume button actually resumed capture"; else fail "notification Resume button actually resumed capture"; fi
+    adb shell dumpsys notification --noredact 2>/dev/null | grep -i "app.lifecache" -A25 | grep -i "bigText\|android.text" > "$OUT/notif_after_resume.txt" || true
+    if (has "RECORDING" || has "STARTED") && ! grep -qi "Capture paused" "$OUT/notif_after_resume.txt"; then pass "notification Resume button actually resumed capture"; else fail "notification Resume button actually resumed capture"; fi
   else
     shot r35_resume_miss.png
     fail "notification Resume button found"
