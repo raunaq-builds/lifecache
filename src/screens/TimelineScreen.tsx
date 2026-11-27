@@ -111,11 +111,12 @@ export function TimelineScreen({
             <Text style={styles.introText}>
               LifeCache rebuilds your days from records you give it. Three
               things to know:{'\n\n'}
-              1. Everything stays on this device. No account, no cloud, no
-              tracking.{'\n'}
-              2. Background capture is opt-in: location and new photos
-              record only after you turn them on in the Data tab, with a
-              visible notification and pause controls.{'\n'}
+              1. Your records stay on this device. No account, no tracking, and
+              none of your records are uploaded. The only network use is the
+              optional AI model download, which you start yourself.{'\n'}
+              2. Capture is opt-in: location, new photos and screenshots, and
+              phone calendar entries record only after you turn them on in the
+              Data tab. Location shows a notification with pause controls.{'\n'}
               3. Guesses are always labeled INFERRED and kept separate from
               real evidence.
             </Text>
