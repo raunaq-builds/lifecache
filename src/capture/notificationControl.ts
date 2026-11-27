@@ -96,14 +96,18 @@ export async function handleControlResponse(
   applyPause: (v: boolean) => Promise<void>,
 ): Promise<string | null> {
   const id = response.notification.request.identifier;
-  if (id !== CONTROL_NOTIF_ID) return null;
   const action = response.actionIdentifier;
+  console.warn('[LC-NOTIF] response id=' + id + ' action=' + action);
+  if (id !== CONTROL_NOTIF_ID) return null;
   if (action === ACTION_PAUSE) {
     await applyPause(true);
+    console.warn('[LC-NOTIF] pause applied');
     return 'pause';
   }
   if (action === ACTION_RESUME) {
     await applyPause(false);
+    console.warn('[LC-NOTIF] resume applied');
+    await syncControlNotification();
     return 'resume';
   }
   return 'open'; // body tap or Open button: caller navigates

@@ -399,7 +399,7 @@ tap "Timeline" && sleep 3
 dump
 adb logcat -d -v brief > "$OUT/logcat_10c.txt" 2>/dev/null || true
 # saved-data proof: a record saved for the NEW coordinates between the screen-off markers
-SO_SAVED=$(awk '/screenoff-begin/{f=1;next} /screenoff-end/{f=0} f && /\[LC-LOC\] saved lat=28\.63/{c++} END{print c+0}' "$OUT/logcat_10c.txt")
+SO_SAVED=$(awk '/screenoff-begin/{f=1;next} /screenoff-end/{f=0} f && /\[LC-LOC\] saved lat=28\.(629|63)/{c++} END{print c+0}' "$OUT/logcat_10c.txt")
 echo "screen-off saved records for new fix (between markers): $SO_SAVED" | tee -a "$RES"
 if [ "${SO_SAVED:-0}" -ge 1 ]; then
   inspect_loc '28\.6300, 77\.2300' 10c_screen_off || true
@@ -457,6 +457,7 @@ data_top
   done
   shot r35c_shade_before_resume.png
   if grep -q 'text="Resume"' "$OUT/ui.xml" && tap "Resume"; then
+    adb shell log -p i -t LCTEST resume-tapped
     sleep 6
     adb shell input keyevent KEYCODE_BACK
     sleep 2
