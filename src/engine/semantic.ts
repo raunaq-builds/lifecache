@@ -6,7 +6,7 @@ export function recordText(s: Signal): string {
   return `${s.type}: ${s.title}. ${s.detail ?? ''} ${s.place ?? ''}`;
 }
 
-export const SEM_THRESHOLD = 0.3; // chosen on development data only
+export const SEM_THRESHOLD = 0.3; // legacy cosine floor, kept for reference; accept rule is now evidence-based
 export const SEM_MARGIN = 0.06;
 export const SEM_MAX = 3;
 
@@ -16,6 +16,8 @@ export interface SemanticResult {
   scores: number[];
   /** Why nothing was suggested (abstain only). */
   reason?: string;
+  /** Deterministic explanation shown with the cards, e.g. a sum and its source records. */
+  note?: string;
   dateLabelFrom?: number;
   dateLabelTo?: number;
 }
@@ -48,8 +50,39 @@ export function normalize(v: number[]): number[] {
   return v.map((x) => x / n);
 }
 
+// ---- lexical evidence layer. Constants are starting values, not tuned on any question set. ----
+const IRREG: Record<string, string> = {
+  slept: 'sleep', sona: 'sleep', soya: 'sleep', drove: 'drive', paid: 'pay', spent: 'spend',
+  texted: 'text', msg: 'text', message: 'text', messages: 'text',
+};
+export const stem = (w: string) => IRREG[w] ?? w.replace(/(ing|ed|es|s)$/, '');
+const GROUPS: string[][] = [
+  ['call', 'phone', 'dial', 'rang'],
+  ['text', 'whatsapp', 'sms'],
+  ['sleep', 'hotel', 'stay', 'room'],
+  ['cost', 'price', 'bill', 'rs', 'pay', 'spend', 'kharcha', 'kitna'],
+];
+const groupOf = (s: string) => GROUPS.find((g) => g.includes(s)) ?? [s];
+const STOP = new Set('a an the i me my we did do does is was were are of to in on at for and or what which who when where how much many any there it that this with from by be have had has show tell about'.split(' '));
+const words = (t: string) => t.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+const contentStems = (q: string) => words(q).filter((w) => !STOP.has(w)).map(stem);
+
+export const STRONG_COS = 0.5;
+export const LEX_COV = 0.4;
+export const LEX_MIN_COS = 0.18;
+export const TIE = 0.05;
+
+const hasAmount = (s: Signal) => /Rs\.?\s?[\d,]+/i.test(recordText(s));
+const kmOf = (s: Signal): number | undefined => {
+  const m = recordText(s).match(/(\d[\d,]*)\s*km\b/i);
+  return m ? Number(m[1].replace(/,/g, '')) : undefined;
+};
+/** Explicit sums only: a distance question and records that state "N km". */
+const asksDistance = (q: string) => /\b(how far|distance|odometer|kilomet\w*|km)\b/i.test(q);
+const asksAmount = (q: string) => /\b(how much|cost|price|paid|pay|kitna|kharcha)\b/i.test(q);
+
 /**
- * Date window from the deterministic parser, then semantic ranking inside it.
+ * Date window from the deterministic parser, then evidence-based ranking inside it.
  * `vecs` maps record id -> normalised embedding. The result is a SUGGESTION:
  * callers must label it as an AI guess, never as a confirmed answer.
  */
@@ -70,15 +103,45 @@ export function semanticAnswer(
   }
   const names = unsupportedNames(question, all);
   if (names.length) return { mode: 'abstain', shown: [], scores: [], reason: `No record mentions ${names.join(', ')}.` };
-  const sc = pool
-    .map((s) => ({ s, v: vecs.get(s.id) }))
-    .filter((x): x is { s: Signal; v: number[] } => !!x.v)
-    .map((x) => ({ s: x.s, sim: dot(qVec, x.v) }))
-    .sort((a, b) => b.sim - a.sim);
-  if (!sc.length || sc[0].sim < SEM_THRESHOLD) {
-    return { mode: 'abstain', shown: [], scores: [], reason: 'No record is similar enough to the question.' };
+
+  const qs = contentStems(question);
+  const rstems = pool.map((s) => new Set(words(recordText(s)).map(stem)));
+  // Required-concept guard: a query word from a known concept group must be supported by some record.
+  for (const w of qs) {
+    const g = groupOf(w);
+    if (g.length > 1 && !rstems.some((st) => g.some((x) => st.has(x)))) {
+      return { mode: 'abstain', shown: [], scores: [], reason: `No record mentions "${w}" or anything like it.` };
+    }
   }
-  const top = sc[0].sim;
-  const keep = sc.filter((x) => x.sim >= top - SEM_MARGIN).slice(0, SEM_MAX);
-  return { mode: 'ranked', shown: keep.map((x) => x.s), scores: keep.map((x) => x.sim) };
+  // Deterministic sum from explicit "N km" fields only.
+  if (asksDistance(question) && /\b(total|how far|in all|odometer|distance)\b/i.test(question)) {
+    const rs = pool.filter((s) => kmOf(s) !== undefined);
+    if (rs.length) {
+      const total = rs.reduce((a, s) => a + kmOf(s)!, 0);
+      return { mode: 'ranked', shown: rs.slice(0, 3), scores: rs.slice(0, 3).map(() => 1),
+        note: `Distance stated in ${rs.length} record${rs.length > 1 ? 's' : ''}: ${total} km in total (taken from the record text, not calculated from movement).` };
+    }
+  }
+  const idfN = pool.length;
+  const idf = (w: string) => Math.log(1 + idfN / (1 + rstems.filter((st) => groupOf(w).some((x) => st.has(x))).length));
+  const needAmt = asksAmount(question);
+  const sc = pool
+    .map((s, i) => ({ s, st: rstems[i], v: vecs.get(s.id) }))
+    .filter((x): x is { s: Signal; st: Set<string>; v: number[] } => !!x.v)
+    .filter((x) => !needAmt || hasAmount(x.s))
+    .map((x) => {
+      let hit = 0, tot = 0;
+      for (const w of qs) { const wt = idf(w); tot += wt; if (groupOf(w).some((g) => x.st.has(g))) hit += wt; }
+      const cov = tot ? hit / tot : 0;
+      const cos = dot(qVec, x.v);
+      return { s: x.s, cos, cov, score: 0.6 * cos + 0.4 * cov + (needAmt ? 0.08 : 0) };
+    })
+    .sort((a, b) => b.score - a.score);
+  if (!sc.length) return { mode: 'abstain', shown: [], scores: [], reason: 'No record of the kind this question needs.' };
+  const top = sc[0];
+  if (!(top.cos >= STRONG_COS || (top.cov >= LEX_COV && top.cos >= LEX_MIN_COS))) {
+    return { mode: 'abstain', shown: [], scores: [], reason: 'No record supports an answer to this question.' };
+  }
+  const keep = sc.filter((x) => top.score - x.score <= TIE).slice(0, SEM_MAX);
+  return { mode: 'ranked', shown: keep.map((x) => x.s), scores: keep.map((x) => x.cos) };
 }

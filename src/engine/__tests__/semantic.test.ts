@@ -33,3 +33,23 @@ test('semantic: pure date questions show the day, not a similarity guess', () =>
   assert.equal(r.mode, 'day');
   assert.ok(r.shown.length > 0 && r.shown.every((s) => Number(s.id.slice(5)) <= 14));
 });
+
+test('semantic: concept guard abstains when no record supports the asked concept', () => {
+  const vecs = new Map(sig.map((s) => [s.id, unit(0)]));
+  const r = semanticAnswer('Did I call anyone?', sig, NOW, unit(0), vecs);
+  assert.equal(r.mode, 'abstain');
+  assert.match(r.reason ?? '', /call/);
+});
+
+test('semantic: distance question sums only explicit km text and says so', () => {
+  const vecs = new Map(sig.map((s) => [s.id, unit(0)]));
+  const r = semanticAnswer('How far did I drive in total?', sig, NOW, unit(0), vecs);
+  assert.equal(r.mode, 'ranked');
+  assert.match(r.note ?? '', /582 km/);
+});
+
+test('semantic: amount question only considers records that state an amount', () => {
+  const vecs = new Map(sig.map((s) => [s.id, unit(0)]));
+  const r = semanticAnswer('How much did the radiator repair cost?', sig, NOW, unit(0), vecs);
+  assert.ok(r.shown.every((s) => /Rs\.?\s?[\d,]+/i.test(`${s.title} ${s.detail ?? ''}`)));
+});

@@ -180,6 +180,7 @@ export function AskScreen({
                 <Text style={styles.emptyText}>{sem.res.reason} Nothing is claimed and no records are listed.</Text>
               ) : (
                 <>
+                  {sem.res.note ? <Text style={styles.emptyText}>{sem.res.note}</Text> : null}
                   {sem.res.mode === 'ranked' ? (
                     <Text style={styles.emptyText}>Closest record{sem.res.shown.length > 1 ? 's' : ''} by meaning (on-device search, not generated text). It may be wrong: check the record itself.{sem.ms ? ` ${(sem.ms / 1000).toFixed(1)}s.` : ''}</Text>
                   ) : null}
