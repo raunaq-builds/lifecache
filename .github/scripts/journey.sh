@@ -575,7 +575,8 @@ adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 adb shell pm grant "$PKG" android.permission.READ_MEDIA_IMAGES || true
 fg
 tap "Data" && sleep 3
-tap_scroll "Background capture"
+for k in 1 2 3; do adb shell input swipe 540 600 540 1500; sleep 1; done
+sleep 1
 shot r31_capture_consent.png
 if has "Before anything records"; then pass "capture consent sheet explains sources before any capture"; elif has "Pause all capture"; then echo "NOTE: dashboard already shown (consent previously given in this install); consent sheet not exercised, counted as FAIL"; fail "capture consent sheet explains sources before any capture"; else fail "capture consent sheet explains sources before any capture"; fi
 if has "Pause all capture"; then echo "consent step skipped: dashboard already visible"; elif tap "set up capture controls"; then

@@ -184,14 +184,19 @@ export function SettingsScreen({
       <SectionLabel>Honest limits</SectionLabel>
       <Card>
         <Text style={styles.limit}>
-          • Recap and answers are rule-based logic over stored records, not an AI
-          model.{'\n'}
-          • No automatic background capture in this build: it records what you
-          enter, import, or explicitly pick (photo, document, voice note). The
-          mic and photo library are touched only when you tap the button.{'\n'}
+          • Ask and Recap use a small on-device language model only if you
+          download it (Data tab, ~1.12 GB). Without it they use a rule-based
+          engine and say so. AI answers can be wrong; they are generated only
+          from the records shown to the model.{'\n'}
+          • Background capture is opt-in and off until you consent and turn on
+          a source (location, new photos). It runs on the OS schedule, can be
+          stopped by battery savers, and shows a persistent notification with
+          Pause / Resume / Open. Pause-all stops it. There is no continuous
+          microphone or camera capture; the mic is used only when you tap
+          record.{'\n'}
           • Attaching a photo or document stores the file; LifeCache does not
-          read its contents (no OCR, no transcription) and does not infer time
-          or place from file metadata.{'\n'}
+          read its contents (no OCR, no transcription). Photo capture reads
+          only metadata (name, time, GPS if present).{'\n'}
           • Everything is stored on this device only. No account, no cloud, no
           tracking.{'\n'}• Prototype built ahead of the SNH'26 build window
           (Dec 1–6) for exploration, not as a contest submission.
