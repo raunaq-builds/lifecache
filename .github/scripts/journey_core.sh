@@ -357,6 +357,11 @@ sleep 3
 adb shell input swipe 540 0 540 900
 sleep 3
 dump
+for k in 1 2 3; do
+  if grep -qi 'text="Pause"' "$OUT/ui.xml"; then break; fi
+  tap "Expand" || true
+  sleep 2; dump
+done
 shot r34_notification_shade.png
 if tap "Pause"; then
   sleep 5
@@ -432,6 +437,7 @@ if tap_switch 2; then
   sleep 4
 fi
 adb push seed.png /sdcard/Pictures/lc_scan_test.png >/dev/null 2>&1 || true
+adb shell touch /sdcard/Pictures/lc_scan_test.png || true
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/lc_scan_test.png >/dev/null 2>&1 || true
 sleep 6
 if tap "Scan now"; then
@@ -460,7 +466,7 @@ tap "Data" && sleep 3
 tap_scroll "On-device AI" || true
 shot r37_ai_section.png
 if has "1.12 GB" && has "Apache 2.0"; then pass "model size + license shown before download"; else fail "model size + license shown before download"; fi
-if tap "Download model"; then
+if tap_scroll "Download model"; then
   DL_OK=0
   for i in $(seq 1 60); do
     sleep 10
