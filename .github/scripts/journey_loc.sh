@@ -439,6 +439,7 @@ if tap "Pause"; then
     tap "Data" && sleep 3
     tap_scroll "STARTED" || tap_scroll "RECORDING" || true
     dump
+    shot r35b_after_resume_data.png
     adb shell dumpsys notification --noredact 2>/dev/null | grep -i "app.lifecache" -A25 | grep -i "bigText\|android.text" > "$OUT/notif_after_resume.txt" || true
     if (has "RECORDING" || has "STARTED") && ! grep -qi "Capture paused" "$OUT/notif_after_resume.txt"; then pass "notification Resume button actually resumed capture"; else fail "notification Resume button actually resumed capture"; fi
   else
@@ -454,6 +455,7 @@ say "journey 10e: pause-all toggle actually stops capture"
 fg
 tap "Data" && sleep 3
 tap_scroll "Pause all capture" || true
+shot r36_pauseall_screen.png
 if tap_switch 0; then
   sleep 5
   tap_scroll "PAUSED" || true
