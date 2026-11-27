@@ -23,7 +23,7 @@ export const LOCATION_TASK = 'lifecache-location-updates';
 // background runtime registers them before events arrive.
 TaskManager.defineTask(LOCATION_TASK, async ({ data, error }) => {
   // [LC-LOC] lines separate scheduler delivery, consent gate and save result.
-  console.warn(`[LC-LOC] task fired error=${error ? String((error as Error).message) : 'none'}`);
+  console.warn(`[LC-LOC] task fired error=${error ? String((error as unknown as { message?: string }).message) : 'none'}`);
   if (error) return;
   // Consent/pause is re-checked on every event: a task event can land just
   // after the user paused, and it must not write.
