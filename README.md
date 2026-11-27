@@ -74,12 +74,13 @@ day grouping (DST, travel, midnight), open-error classification.
 `.github/workflows/android-runtime-check.yml` installs the release APK on
 an API-level emulator and drives real user journeys with uiautomator:
 photo pick from the system picker, voice record/stop/playback, document
-pick/cancel/open (with MuPDF installed from F-Droid, the handoff to a real
-PDF viewer is verified by window focus plus a rendered-page screenshot),
-edit, delete, export, clear/reset, JSON import via paste, font-scale 1.3
-layout checks, mic-permission deny, record-count assertions, persistence
-across force-stop, gesture and 3-button navigation, 150-event monkey,
-logcat scans. Latest result: 32/32 checks pass, 0 fatal exceptions,
+pick/cancel/open (a real third-party PDF viewer, MJ PDF from F-Droid, is
+installed first; the handoff is verified by window focus plus a
+rendered-page screenshot), edit, delete, export, clear/reset, JSON import
+via the paste box, font-scale 1.3 layout checks, mic-permission deny,
+record-count assertions, persistence across force-stop, gesture and
+3-button navigation, 150-event monkey, logcat scans. Latest result:
+38/38 checks pass in a single run, 0 fatal exceptions, 0 app ANRs,
 0 React Native JS errors, with screenshots archived as run artifacts.
 
 ## Demo data
@@ -98,7 +99,9 @@ feature is visible immediately. Reset or clear it from the Data tab.
 - Verified on an Android emulator, not a physical device. Voice notes use
   the emulator's virtual mic: the record/attach/playback path is proven,
   real-world audio quality is not. Gesture navigation is verified via the
-  AOSP gestural overlay.
+  AOSP gestural overlay. Import is verified by entering JSON into the
+  paste box through injected input events, not an actual clipboard
+  gesture.
 - The export is records-only JSON: attachment metadata travels, the photo,
   voice and document files do not. Clearing records deletes those files
   permanently, and the export cannot bring them back. Re-importing an
