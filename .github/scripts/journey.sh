@@ -427,11 +427,17 @@ sleep 1
 
 say "journey 9: mic permission deny path"
 adb shell pm revoke "$PKG" android.permission.RECORD_AUDIO
-fg
-# pm revoke kills the app process; wait for the relaunch to actually reach foreground
-for i in $(seq 1 15); do
-  adb shell dumpsys window 2>/dev/null | grep mCurrentFocus | grep -q "$PKG" && break
-  sleep 2
+# pm revoke kills the app process; relaunch and wait until the app is
+# foreground AND settled (window focus alone is not enough), retry if not
+for attempt in 1 2 3; do
+  fg
+  for i in $(seq 1 15); do
+    adb shell dumpsys window 2>/dev/null | grep mCurrentFocus | grep -q "$PKG" && break
+    sleep 2
+  done
+  dump
+  has "Timeline" && break
+  echo "deny journey: app not settled after relaunch (attempt $attempt)" >> "$RES"
 done
 tap "Timeline" && sleep 2
 tap "Add" && sleep 3
@@ -452,6 +458,7 @@ if tap "Record the voice note"; then
 else
   dump
   shot r11_pre_record.png
+  echo "focus at failure: $(adb shell dumpsys window 2>/dev/null | grep mCurrentFocus | head -1)" >> "$RES"
   fail "deny path: record button not found"
 fi
 adb shell pm grant "$PKG" android.permission.RECORD_AUDIO || true
