@@ -223,7 +223,9 @@ if tap "Pick the actual photo"; then
   # is confirmed by the "saved privately" hint, not the seed's name.
   tap "Photo taken on"
   sleep 5
+  anr_guard; anr_guard
 fi
+anr_guard; anr_guard
 shot r05_after_pick.png
 if has "Saved privately"; then
   pass "photo attach via picker"
