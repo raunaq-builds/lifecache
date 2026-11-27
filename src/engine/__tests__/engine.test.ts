@@ -331,3 +331,12 @@ test('ask: a multi-day plan is found for a day it covers', () => {
   const a = answerQuery('what happened on 21 Nov', [stay], d('25'));
   assert.ok(JSON.stringify(a).includes('Hotel stay'));
 });
+
+test('place text that other records put far apart stays unresolved, no arbitrary pick', () => {
+  const t = new Date('2026-11-20T10:00:00+05:30').getTime();
+  const plan = mk({ id: 'CP', type: 'calendar', title: 'Meet', place: 'City Cafe', timestamp: t, endTime: t + 3600000 });
+  const a = mk({ id: 'A1', type: 'photo', title: 'x', place: 'City Cafe', lat: 28.6, lon: 77.2, timestamp: t - 86400000 });
+  const b = mk({ id: 'B1', type: 'photo', title: 'y', place: 'City Cafe', lat: 19.07, lon: 72.87, timestamp: t - 2 * 86400000 });
+  const fix = mk({ id: 'F1', type: 'location', title: 'fix', lat: 28.6, lon: 77.2, timestamp: t + 600000 });
+  assert.equal(detectPlaceMismatches([plan, a, b, fix]).length, 0);
+});

@@ -69,12 +69,18 @@ export function eventConfidence(
 
 const norm = (t?: string) => (t ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
 type Coords = { lat: number; lon: number };
+/** A place name that other records put in clearly different spots is ambiguous: it is left unresolved, not guessed. */
 function knownPlaces(evidence: Signal[]): Map<string, Coords> {
   const known = new Map<string, Coords>();
+  const ambiguous = new Set<string>();
   for (const s of evidence) {
-    if (s.type !== 'calendar' && s.place && s.lat != null && s.lon != null && !known.has(norm(s.place)))
-      known.set(norm(s.place), { lat: s.lat, lon: s.lon });
+    if (s.type === 'calendar' || !s.place || s.lat == null || s.lon == null) continue;
+    const k = norm(s.place);
+    const prev = known.get(k);
+    if (!prev) known.set(k, { lat: s.lat, lon: s.lon });
+    else if (haversineKm(prev, s) > CAL_MISMATCH_KM) ambiguous.add(k);
   }
+  for (const k of ambiguous) known.delete(k);
   return known;
 }
 function withCoords(s: Signal, known: Map<string, Coords>): Signal {
