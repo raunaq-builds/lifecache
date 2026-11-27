@@ -183,14 +183,6 @@ if adb install -r app.apk; then pass "adb install"; else fail "adb install"; exi
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 if adb shell dumpsys package "$PKG" | grep -q "android.permission.WRITE_CALENDAR"; then echo "NOTE: manifest declares WRITE_CALENDAR (expo-calendar requests read+write together); app code only calls read APIs" | tee -a "$RES"; else echo "NOTE: manifest does not declare WRITE_CALENDAR" | tee -a "$RES"; fi
 
-say "seed a real JPEG with EXIF GPS and a Screenshots-album PNG (synthetic test files)"
-adb push .github/fixtures/LCTEST_gps_photo.jpg /sdcard/Pictures/LCTEST_gps_photo.jpg
-adb shell mkdir -p /sdcard/Pictures/Screenshots
-adb push .github/fixtures/Screenshot_LCTEST.png /sdcard/Pictures/Screenshots/Screenshot_LCTEST.png
-adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/LCTEST_gps_photo.jpg >/dev/null
-adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/Screenshots/Screenshot_LCTEST.png >/dev/null
-sleep 4
-
 say "launch"
 ACT=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$PKG" | tail -n 1 | tr -d '\r')
 [ -z "$ACT" ] && ACT="$PKG/.MainActivity"
@@ -211,10 +203,20 @@ shot p02a_permission_prompt.png
 dump
 if grep -qiE "access photos|photos and videos|access .* media" "$OUT/ui.xml"; then pass "the real Android media permission prompt appears"; else echo "UNCHECKED: media prompt text not matched (may be pre-granted)" | tee -a "$RES"; fi
 for n in 1 2 3; do if tap "ALLOW"; then echo "permission dialog $n: tapped ALLOW"; sleep 5; else break; fi; done; sleep 6
+say "now add a real JPEG with EXIF GPS and a Screenshots-album PNG (synthetic test files)"
+adb push .github/fixtures/LCTEST_gps_photo.jpg /sdcard/Pictures/LCTEST_gps_photo.jpg
+adb shell mkdir -p /sdcard/Pictures/Screenshots
+adb push .github/fixtures/Screenshot_LCTEST.png /sdcard/Pictures/Screenshots/Screenshot_LCTEST.png
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/LCTEST_gps_photo.jpg >/dev/null
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/Screenshots/Screenshot_LCTEST.png >/dev/null
+sleep 4
+
+dump; if has "Scan now"; then :; else adb shell input swipe 540 1500 540 900; sleep 2; fi
+tap "Scan now" && sleep 10
 shot p02_photos_on.png
 dump
 cp "$OUT/ui.xml" "$OUT/ui_photos_on.xml"
-if grep -qE "First scan: 2 new photos imported|2 new photo" "$OUT/ui_photos_on.xml"; then pass "scan reports exactly 2 new photos"; else echo "SCAN MESSAGE (not matched): $(grep -o 'text="[^"]*photo[^"]*"' "$OUT/ui_photos_on.xml" | head -3)" | tee -a "$RES"; fail "scan reports exactly 2 new photos"; fi
+if grep -qE "2 new photo" "$OUT/ui_photos_on.xml"; then pass "scan reports exactly 2 new photos"; else echo "SCAN MESSAGE (not matched): $(grep -o 'text="[^"]*photo[^"]*"' "$OUT/ui_photos_on.xml" | head -3)" | tee -a "$RES"; fail "scan reports exactly 2 new photos"; fi
 tap "Timeline" && sleep 3
 C2=$(rec_count)
 if [ -n "$C0" ] && [ "$C2" = "$((C0+2))" ]; then pass "record count rose by exactly 2 ($C0 -> $C2)"; else fail "record count should rise by 2 ($C0 -> $C2)"; fi
