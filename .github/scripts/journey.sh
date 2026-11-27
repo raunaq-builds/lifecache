@@ -372,22 +372,19 @@ say "journey 8b: import pasted JSON (records travel, attachment references skipp
 fg
 tap "Data" && sleep 2
 if tap "Paste JSON here"; then
-  # IME text entry (input text) is lossy under GBoard prediction; keyevents
-  # bypass the IME entirely - one deterministic keyevent per character
+  # Long input-text strings get mangled by GBoard prediction, and keyevent
+  # chords do not apply SHIFT on this build. Single-char input text calls
+  # give prediction no context to rewrite - deterministic on the emulator.
   IMPORT_JSON='[{"type":"photo","title":"Import smoke","timestamp":1795667400000,"attachmentUri":"x.jpg"}]'
   python3 - "$IMPORT_JSON" > /tmp/import_keys.sh <<'KEYEOF'
 import sys
-m = {c: 'KEYCODE_' + c.upper() for c in 'abcdefghijklmnopqrstuvwxyz0123456789'}
-m.update({
-    '[': 'KEYCODE_LEFT_BRACKET', ']': 'KEYCODE_RIGHT_BRACKET',
-    ',': 'KEYCODE_COMMA', '.': 'KEYCODE_PERIOD', ' ': 'KEYCODE_SPACE',
-    '"': 'KEYCODE_SHIFT_LEFT KEYCODE_APOSTROPHE',
-    ':': 'KEYCODE_SHIFT_LEFT KEYCODE_SEMICOLON',
-    '{': 'KEYCODE_SHIFT_LEFT KEYCODE_LEFT_BRACKET',
-    '}': 'KEYCODE_SHIFT_LEFT KEYCODE_RIGHT_BRACKET',
-})
 for ch in sys.argv[1]:
-    print('adb shell input keyevent ' + m[ch])
+    if ch == ' ':
+        print("adb shell input text '%s'")
+    elif ch == '"':
+        print('adb shell input text \'\"\'')
+    else:
+        print("adb shell input text '" + ch + "'")
 KEYEOF
   bash /tmp/import_keys.sh
   sleep 1
