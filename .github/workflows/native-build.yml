@@ -10,7 +10,8 @@ on:
     inputs:
       baseline_apk_url:
         description: 'Earlier EAS APK URL, to compare signing certificates'
-        required: true
+        required: false
+        default: 'release:test-f4f60a4'
         type: string
 
 jobs:
@@ -52,7 +53,11 @@ jobs:
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
           echo "APK: $APK"; ls -l "$APK"
-          curl -sL -o /tmp/baseline.apk "${{ inputs.baseline_apk_url }}"
+          if [ "${{ inputs.baseline_apk_url }}" = "release:test-f4f60a4" ]; then
+            GH_TOKEN="${{ github.token }}" gh release download test-f4f60a4 -R "${{ github.repository }}" -p '*.apk' -O /tmp/baseline.apk
+          else
+            curl -sL -o /tmp/baseline.apk "${{ inputs.baseline_apk_url }}"
+          fi
           echo "NEW cert:"; $BT/apksigner verify --print-certs "$APK" | grep -E "SHA-256|Verifies"
           echo "BASELINE cert:"; $BT/apksigner verify --print-certs /tmp/baseline.apk | grep -E "SHA-256|Verifies"
           $BT/aapt2 dump badging "$APK" | grep -E "package:|sdkVersion|targetSdk" | head -3
