@@ -288,10 +288,10 @@ if has "edited" && has "Your journey"; then pass "record edited and saved"; else
 say "journey 7: delete record"
 tap "Seeded doc smoke" && sleep 3
 tap "Edit or delete" && sleep 3
-tap "Delete this record" && sleep 2
+tap_scroll "Delete this record" && sleep 2
 shot r23_delete_confirm.png
 tap "Delete" && sleep 4
-if has "Seeded doc smoke"; then fail "record deleted"; else pass "record deleted"; fi
+if has "Your journey" && ! has "Seeded doc smoke"; then pass "record deleted"; else fail "record deleted"; fi
 
 say "journey 8: export, clear, reset"
 fg
