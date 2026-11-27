@@ -87,8 +87,28 @@ export function cancelGeneration(): void {
 
 const GEN_PARAMS = { n_predict: 220, temperature: 0.2, top_p: 0.9 };
 
+let inflight = false;
+
 async function generate(system: string, user: string, truncated: boolean, recordCount: number): Promise<GenResult> {
-  if (!(await ensureEngine()) || !ctx) throw new Error('Model unavailable');
+  if (inflight) {
+    console.warn('[LC-AI] rejected: a generation is already running');
+    throw new Error('A generation is already running. Cancel it or wait for it to finish.');
+  }
+  inflight = true;
+  try {
+    return await generateInner(system, user, truncated, recordCount);
+  } finally {
+    inflight = false;
+  }
+}
+
+async function generateInner(system: string, user: string, truncated: boolean, recordCount: number): Promise<GenResult> {
+  console.warn('[LC-AI] start');
+  if (!(await ensureEngine()) || !ctx) {
+    console.warn('[LC-AI] model unavailable (engine state ' + state + ')');
+    throw new Error('Model unavailable');
+  }
+  console.warn('[LC-AI] engine ready, calling completion');
   setState('busy');
   const started = Date.now();
   let stage = 'start';

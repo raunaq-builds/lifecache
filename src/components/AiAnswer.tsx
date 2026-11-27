@@ -33,6 +33,7 @@ export function AiAnswer({
       setResult(r);
       setPhase('done');
     } catch (e) {
+      console.warn('[LC-AI] card caught: ' + String((e as Error)?.message) + ' | ' + String((e as Error)?.stack ?? '').slice(0, 500));
       setPhase('error');
       setError(
         e instanceof Error && e.message
