@@ -466,7 +466,11 @@ data_top
 data_top
     dump
     shot r35b_after_resume_data.png
-    adb shell dumpsys notification --noredact 2>/dev/null | grep -i "app.lifecache" -A25 | grep -i "bigText\|android.text" > "$OUT/notif_after_resume.txt" || true
+    for w in 1 2 3 4 5 6 7 8 9 10; do
+      adb shell dumpsys notification --noredact 2>/dev/null | grep -i "app.lifecache" -A25 | grep -i "bigText\|android.text" > "$OUT/notif_after_resume.txt" || true
+      if ! grep -qi "Capture paused" "$OUT/notif_after_resume.txt"; then break; fi
+      sleep 4
+    done
     if ! has "Status: PAUSED" && ! grep -qi "Capture paused" "$OUT/notif_after_resume.txt"; then pass "notification Resume button actually resumed capture"; else fail "notification Resume button actually resumed capture"; fi
   else
     shot r35_resume_miss.png

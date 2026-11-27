@@ -54,10 +54,12 @@ async function actuallyRunning(): Promise<boolean> {
   }
 }
 
+let resuming = false;
+
 export async function syncControlNotification(): Promise<void> {
   if (Platform.OS === 'web') return;
   const s = getCaptureState();
-  const locActive = isCaptureActive('location') && (await actuallyRunning());
+  const locActive = isCaptureActive('location') && (resuming || (await actuallyRunning()));
   const photosActive = isCaptureActive('photos');
   if (!s.consentGiven || (!locActive && !photosActive && !s.pauseAll)) {
     await Notifications.dismissNotificationAsync(CONTROL_NOTIF_ID).catch(() => {});
@@ -66,7 +68,7 @@ export async function syncControlNotification(): Promise<void> {
   const body = s.pauseAll
     ? 'Capture paused — tap Resume to continue'
     : [
-        locActive ? (hasSavedFix() ? 'Location on' : 'Location started, no fix saved yet') : 'Location off',
+        locActive ? (hasSavedFix() ? 'Location on' : resuming ? 'Resuming, waiting for first location fix' : 'Location started, no fix saved yet') : 'Location off',
         photosActive ? 'Photo scan on' : null,
       ]
         .filter(Boolean)
@@ -105,7 +107,16 @@ export async function handleControlResponse(
     return 'pause';
   }
   if (action === ACTION_RESUME) {
-    await applyPause(false);
+    // Show the resumed state at once; starting the location service and waiting
+    // for its first fix can take many seconds and must not leave "paused" on screen.
+    setPauseAll(false);
+    resuming = true;
+    try {
+      await syncControlNotification();
+      await applyPause(false);
+    } finally {
+      resuming = false;
+    }
     console.warn('[LC-NOTIF] resume applied');
     await syncControlNotification();
     return 'resume';
