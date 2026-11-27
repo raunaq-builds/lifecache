@@ -8,6 +8,8 @@ export interface PhotoAsset {
   id: string;
   filename?: string;
   creationTime: number;
+  /** File-save time (ms). Not a capture time. */
+  modificationTime?: number;
   albumId?: string;
   location?: { latitude: number; longitude: number } | null;
 }
@@ -22,6 +24,8 @@ export interface PhotoPage {
 export interface PhotoLib {
   getPage(o: { first: number; after?: string; ascending: boolean; createdAfter?: number; createdBefore?: number }): Promise<PhotoPage>;
   albumTitles(): Promise<Record<string, string>>;
+  /** Optional: newest files by file-save time, no capture-date filter (one page). */
+  getRecentBySaveTime?(first: number): Promise<PhotoAsset[]>;
   locationOf(a: PhotoAsset): Promise<{ latitude: number; longitude: number } | null>;
 }
 
@@ -65,6 +69,23 @@ export async function planPhotoScan(lib: PhotoLib, since: number, startedAt: num
       after = p.endCursor;
     }
   }
+  // Undated fallback: files with no capture date (MediaStore DATE_TAKEN null,
+  // common for screenshots) are invisible to the date filters above. Look at
+  // the newest FIRST_SCAN_CAP files by save time only, keep the undated ones
+  // saved since the last scan, and label the time as file-save time. Same
+  // consent scope as before: newest 60 on first scan, new files after.
+  const undated: PhotoAsset[] = [];
+  if (lib.getRecentBySaveTime) {
+    const recent = await lib.getRecentBySaveTime(FIRST_SCAN_CAP).catch(() => [] as PhotoAsset[]);
+    for (const a of recent) {
+      const m = a.modificationTime ?? 0;
+      if ((a.creationTime ?? 0) > 0 || m <= 0 || m > startedAt) continue;
+      if (!firstScan && m <= since) continue;
+      undated.push(a);
+    }
+  }
+  const undatedIds = new Set(undated.map((a) => a.id));
+  for (const a of undated) assets.push({ ...a, creationTime: a.modificationTime as number });
   const inputs: NewSignal[] = [];
   for (const a of assets) {
     const loc = a.location ?? (await lib.locationOf(a).catch(() => null));
@@ -73,7 +94,9 @@ export async function planPhotoScan(lib: PhotoLib, since: number, startedAt: num
       type: shot ? 'screenshot' : 'photo',
       timestamp: Math.round(a.creationTime),
       title: a.filename || (shot ? 'Screenshot' : 'Photo'),
-      detail: shot
+      detail: undatedIds.has(a.id)
+        ? 'File has no capture date. Time shown is when the file was saved to the phone, not when it was taken. Name and time only; the picture is not analysed'
+        : shot
         ? 'Screenshot file from the photo library (name and time only; its content is not read)'
         : 'Imported from photo library (name, time and GPS only; the picture is not analysed)',
       lat: loc?.latitude,

@@ -220,7 +220,12 @@ adb shell "content query --uri content://media/external/images/media --projectio
 # (expo-media-library), so give the pushed fixtures a date_taken of now, like a fresh capture.
 NOWMS=$(( $(date +%s) * 1000 ))
 for ID in $(adb shell "content query --uri content://media/external/images/media --projection _id:_display_name" | tr -d '\r' | grep LCTEST | sed -n 's/.*_id=\([0-9]*\),.*/\1/p'); do
-  adb shell "content update --uri content://media/external/images/media/$ID --bind date_taken:l:$NOWMS" | tee -a "$RES" || true
+  NAME=$(adb shell "content query --uri content://media/external/images/media/$ID --projection _display_name" | tr -d '\r' | sed -n 's/.*_display_name=//p')
+  case "$NAME" in
+    Screenshot_LCTEST*) echo "screenshot fixture kept UNDATED (date_taken set to NULL on purpose)" | tee -a "$RES"
+      adb shell "content update --uri content://media/external/images/media/$ID --bind date_taken:n:" | tee -a "$RES" || true ;;
+    *) adb shell "content update --uri content://media/external/images/media/$ID --bind date_taken:l:$NOWMS" | tee -a "$RES" || true ;;
+  esac
 done
 echo "MEDIASTORE rows after date_taken set:" | tee -a "$RES"
 adb shell "content query --uri content://media/external/images/media --projection _id:_display_name:date_taken" | tr -d '\r' | grep LCTEST | tee -a "$RES" || echo "(none)" | tee -a "$RES"

@@ -57,6 +57,14 @@ const lib: PhotoLib = {
       hasNextPage: page.hasNextPage,
     };
   },
+  async getRecentBySaveTime(first) {
+    const page = await MediaLibrary.getAssetsAsync({
+      first,
+      sortBy: [[MediaLibrary.SortBy.modificationTime, false]],
+      mediaType: [MediaLibrary.MediaType.photo],
+    });
+    return page.assets as unknown as PhotoAsset[];
+  },
   async albumTitles() {
     const out: Record<string, string> = {};
     for (const al of await MediaLibrary.getAlbumsAsync()) out[al.id] = al.title;
