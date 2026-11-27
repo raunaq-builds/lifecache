@@ -70,13 +70,15 @@ test('inference: windows carry start AND end so the UI can show an interval', ()
 test('inference: overnight rest groups with the evening it began on', () => {
   const inferred = inferGaps(demoSignals(), NOW);
   const rest = inferred.find((s) => /rest/i.test(s.title))!;
-  const startD = new Date(rest.timestamp);
-  const endD = new Date(rest.endTime!);
-  assert.ok(
-    startD.getHours() >= 17,
-    `rest starts in the evening, got ${startD.getHours()}`,
-  );
-  assert.notEqual(startD.getDate(), endD.getDate(), 'span crosses midnight');
+  // Wall time in the zone the sample journey is in (IST), independent of the machine zone.
+  const wall = (t: number) => {
+    const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: 'numeric', day: 'numeric', hour12: false }).formatToParts(t);
+    return { h: Number(p.find((x) => x.type === 'hour')!.value) % 24, d: Number(p.find((x) => x.type === 'day')!.value) };
+  };
+  const a = wall(rest.timestamp);
+  const b = wall(rest.endTime!);
+  assert.ok(a.h >= 17, `rest starts in the evening (IST), got ${a.h}`);
+  assert.notEqual(a.d, b.d, 'span crosses midnight');
 });
 
 test('recap lines sort by real time, not alphabetically (9 AM before 10 AM)', async () => {
@@ -86,7 +88,7 @@ test('recap lines sort by real time, not alphabetically (9 AM before 10 AM)', as
     { id: 'a', type: 'photo', title: 'nine am', timestamp: day + 9 * 3600000, source: 'manual', confidence: 0.95, createdAt: NOW, updatedAt: NOW },
     { id: 'b', type: 'photo', title: 'eleven am', timestamp: day + 11 * 3600000, source: 'manual', confidence: 0.95, createdAt: NOW, updatedAt: NOW },
   ];
-  const recap = buildDayRecap(day, sigs, NOW);
+  const recap = buildDayRecap(day, sigs, NOW, 'Asia/Kolkata');
   const i9 = recap.lines.findIndex((l) => l.startsWith('9:00 AM'));
   const i11 = recap.lines.findIndex((l) => l.startsWith('11:00 AM'));
   assert.ok(i9 !== -1 && i11 !== -1 && i9 < i11, `chronological, not string order: ${recap.lines.join(' | ')}`);
@@ -101,7 +103,7 @@ test('recap distance: straight-line math validated against known coordinates', a
     { id: 'a', type: 'location', title: 'Delhi', ...delhi, timestamp: day + 8 * 3600000, source: 'manual', confidence: 0.95, createdAt: NOW, updatedAt: NOW },
     { id: 'b', type: 'location', title: 'Dehradun', ...dehradun, timestamp: day + 15 * 3600000, source: 'manual', confidence: 0.95, createdAt: NOW, updatedAt: NOW },
   ];
-  const recap = buildDayRecap(day, sigs, NOW);
+  const recap = buildDayRecap(day, sigs, NOW, 'Asia/Kolkata');
   const dist = recap.stats.find((s) => s.label.startsWith('Between recorded fixes'));
   assert.ok(dist, 'distance stat present and labeled straight-line');
   const km = parseFloat(dist!.value);
