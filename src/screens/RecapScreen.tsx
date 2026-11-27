@@ -1,11 +1,13 @@
-import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Platform } from 'react-native';
 import { Signal } from '../types';
 import { theme } from '../theme';
 import { buildDayRecap, daysWithSignals, DayRef } from '../engine/recap';
 import { dayStartInZone, deviceZone, fmtDateLabelZ, zoneShort } from '../engine/tz';
 import { Card, Chip, SectionLabel, Badge } from '../components/ui';
 import { SignalRow } from '../components/SignalRow';
+import { AiAnswer } from '../components/AiAnswer';
+import { isModelReady, generateRecap } from '../ai/aiEngine';
 
 function chipLabel(d: DayRef, now: number): string {
   const label = fmtDateLabelZ(d.anchor, now, d.tz);
@@ -31,6 +33,13 @@ export function RecapScreen({
   // Default to the most recent day that actually holds records.
   const day = selected ?? daysWithSignals(signals)[0] ?? { anchor: dayStartInZone(now, deviceZone()), tz: deviceZone() };
   const recap = useMemo(() => buildDayRecap(day.anchor, signals, now, day.tz), [day, signals, now]);
+  const [aiReady, setAiReady] = useState(false);
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    isModelReady().then(setAiReady).catch(() => setAiReady(false));
+  }, []);
+  const dayLabel = fmtDateLabelZ(day.anchor, now, day.tz);
+  const evidence = recap.signals.filter((s) => s.source !== 'inferred');
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
@@ -54,6 +63,14 @@ export function RecapScreen({
           <Badge label={`${recap.inferredCount} INFERRED`} color={theme.inferred} />
         </View>
       </View>
+
+      {aiReady && evidence.length > 0 ? (
+        <AiAnswer
+          key={`${day.tz}-${day.anchor}`}
+          run={() => generateRecap(dayLabel, evidence, Date.now())}
+          recordHint={evidence.length}
+        />
+      ) : null}
 
       {recap.stats.length > 0 ? (
         <View style={styles.statsGrid}>
@@ -99,8 +116,9 @@ export function RecapScreen({
       ) : null}
 
       <Text style={styles.honesty}>
-        This recap is rule-based: deterministic logic over your stored records.
-        No AI model, no cloud. It only knows what the app has captured.
+        The timeline below is rule-based: deterministic logic over your stored
+        records. The AI card (when the model is downloaded) summarizes only
+        this day's evidence records on-device. No cloud.
       </Text>
       <View style={{ height: 40 }} />
     </ScrollView>

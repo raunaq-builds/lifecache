@@ -1,0 +1,263 @@
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, Pressable, Switch, Platform } from 'react-native';
+import { theme } from '../theme';
+import { Card, SectionLabel, Badge } from './ui';
+import {
+  CaptureState,
+  getCaptureState,
+  subscribeCapture,
+  setConsent,
+  setPauseAll,
+  setSourceEnabled,
+} from '../capture/captureState';
+import {
+  hasLocationPermission,
+  requestLocationPermission,
+  isLocationCaptureRunning,
+  reconcileLocationCapture,
+} from '../capture/locationCapture';
+import { scanNewPhotos, reconcilePhotoScan } from '../capture/photoScan';
+import { setupNotificationControl, syncControlNotification } from '../capture/notificationControl';
+import * as MediaLibrary from 'expo-media-library/legacy';
+import * as Notifications from 'expo-notifications';
+
+/**
+ * Capture dashboard: consent, pause-all, per-source controls, honest status.
+ * Every control reconciles actual OS task state; the status line reflects
+ * whether the location service is really running, not just the toggle.
+ */
+export function CaptureSection() {
+  const [state, setState] = useState<CaptureState>(getCaptureState());
+  const [locPerm, setLocPerm] = useState(false);
+  const [photoPerm, setPhotoPerm] = useState(false);
+  const [locRunning, setLocRunning] = useState(false);
+  const [scanMsg, setScanMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const refreshPerms = async () => {
+    setLocPerm(await hasLocationPermission().catch(() => false));
+    setLocRunning(await isLocationCaptureRunning().catch(() => false));
+    const mp = await MediaLibrary.getPermissionsAsync().catch(() => null);
+    setPhotoPerm(!!mp?.granted);
+  };
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const un = subscribeCapture((s) => {
+      setState(s);
+      refreshPerms();
+    });
+    refreshPerms();
+    const t = setInterval(refreshPerms, 5000); // status reflects OS truth
+    return () => {
+      un();
+      clearInterval(t);
+    };
+  }, []);
+
+  if (Platform.OS === 'web') return null;
+
+  const applyPause = async (v: boolean) => {
+    setPauseAll(v);
+    await reconcileLocationCapture();
+    await reconcilePhotoScan();
+    await syncControlNotification();
+  };
+
+  const giveConsent = async () => {
+    await setupNotificationControl();
+    await Notifications.requestPermissionsAsync().catch(() => null);
+    setConsent(true);
+    await syncControlNotification();
+  };
+
+  const toggleLocation = async (v: boolean) => {
+    setBusy(true);
+    try {
+      if (v) {
+        const ok = await requestLocationPermission();
+        if (!ok) {
+          setScanMsg('Location permission not granted (needs "Allow all the time" for background). Capture stays off.');
+          setSourceEnabled('location', false);
+          return;
+        }
+        setSourceEnabled('location', true);
+      } else {
+        setSourceEnabled('location', false);
+      }
+      await reconcileLocationCapture();
+    } finally {
+      setBusy(false);
+      refreshPerms();
+    }
+  };
+
+  const togglePhotos = async (v: boolean) => {
+    setBusy(true);
+    try {
+      if (v) {
+        const p = await MediaLibrary.requestPermissionsAsync();
+        if (!p.granted) {
+          setScanMsg('Photo library permission not granted. Scan stays off.');
+          setSourceEnabled('photos', false);
+          return;
+        }
+        setSourceEnabled('photos', true);
+        const r = await scanNewPhotos();
+        setScanMsg(r.scanned ? `First scan: ${r.added} new photo${r.added === 1 ? '' : 's'} imported.` : 'Scan did not run.');
+      } else {
+        setSourceEnabled('photos', false);
+      }
+      await reconcilePhotoScan();
+      await syncControlNotification();
+    } finally {
+      setBusy(false);
+      refreshPerms();
+    }
+  };
+
+  const scanNow = async () => {
+    setBusy(true);
+    const r = await scanNewPhotos();
+    setScanMsg(
+      r.scanned
+        ? `Scan done: ${r.added} new photo${r.added === 1 ? '' : 's'} since last scan.`
+        : r.reason === 'no-permission'
+          ? 'No photo permission.'
+          : 'Photo scan is off.',
+    );
+    setBusy(false);
+  };
+
+  const locStatus = !state.sources.location
+    ? 'OFF'
+    : locRunning
+      ? 'RECORDING'
+      : state.pauseAll
+        ? 'PAUSED'
+        : 'NOT RUNNING';
+
+  return (
+    <View>
+      <SectionLabel>Background capture</SectionLabel>
+      <Card>
+        {!state.consentGiven ? (
+          <>
+            <Text style={styles.body}>
+              LifeCache can keep recording in the background while the app is minimized or the screen
+              is locked. Before anything records, you pick the sources below. A persistent
+              notification shows what is recording, with Pause / Resume / Open controls. Pause-all
+              stops capture for real, and you can delete any record anytime.
+            </Text>
+            <Text style={styles.body}>
+              Honest limits: Android battery savers (especially on some phone brands) can stop
+              background work; when that happens the status here and in the notification shows it.
+              Location updates arrive about every few minutes or ~100 m moved, on the OS schedule.
+            </Text>
+            <Pressable style={styles.btn} onPress={giveConsent}>
+              <Text style={styles.btnText}>I understand — set up capture controls</Text>
+            </Pressable>
+          </>
+        ) : (
+          <>
+            <View style={styles.row}>
+              <Text style={styles.name}>Pause all capture</Text>
+              <Switch value={state.pauseAll} onValueChange={applyPause} />
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.row}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.name}>Location</Text>
+                <Text style={styles.meta}>
+                  Records where you were, in the background. Needs system "Allow all the time".
+                  Status reflects the real service: {locStatus}.
+                </Text>
+              </View>
+              <View style={{ alignItems: 'flex-end', gap: 6 }}>
+                <Badge
+                  label={locStatus}
+                  color={locRunning && state.sources.location && !state.pauseAll ? theme.evidence : theme.inferred}
+                  filled={locRunning && state.sources.location && !state.pauseAll}
+                />
+                <Switch
+                  value={state.sources.location}
+                  disabled={busy || state.pauseAll}
+                  onValueChange={toggleLocation}
+                />
+              </View>
+            </View>
+            {!locPerm && state.sources.location ? (
+              <Text style={styles.warn}>System permission missing — open settings to grant it.</Text>
+            ) : null}
+
+            <View style={styles.divider} />
+
+            <View style={styles.row}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.name}>New photos</Text>
+                <Text style={styles.meta}>
+                  Imports new photos since the last scan (name, time, GPS if the photo has it).
+                  Images stay in your library; only the record appears here. Scans on app open and
+                  in the background when the OS allows it.
+                </Text>
+              </View>
+              <View style={{ alignItems: 'flex-end', gap: 6 }}>
+                <Badge
+                  label={state.sources.photos ? (state.pauseAll ? 'PAUSED' : 'ON') : 'OFF'}
+                  color={state.sources.photos && !state.pauseAll ? theme.evidence : theme.inferred}
+                  filled={state.sources.photos && !state.pauseAll}
+                />
+                <Switch
+                  value={state.sources.photos}
+                  disabled={busy || state.pauseAll}
+                  onValueChange={togglePhotos}
+                />
+              </View>
+            </View>
+            {state.sources.photos ? (
+              <Pressable style={[styles.btn, styles.btnGhost]} onPress={scanNow} disabled={busy || state.pauseAll}>
+                <Text style={[styles.btnText, styles.btnGhostText]}>Scan now</Text>
+              </Pressable>
+            ) : null}
+            {state.lastPhotoScan ? (
+              <Text style={styles.meta}>
+                Last scan: {new Date(state.lastPhotoScan).toLocaleString('en-IN')}
+              </Text>
+            ) : null}
+            {scanMsg ? <Text style={styles.msg}>{scanMsg}</Text> : null}
+
+            <Text style={styles.honesty}>
+              Captured records are labeled source "sensor". Background operation is best-effort: the
+              OS or battery savers can stop it, and the status above says so instead of pretending.
+              Auto-restart after reboot is attempted but depends on the phone brand.
+            </Text>
+          </>
+        )}
+      </Card>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  name: { color: theme.text, fontSize: 14, fontWeight: '800' },
+  meta: { color: theme.textDim, fontSize: 12, lineHeight: 17, marginTop: 4 },
+  body: { color: theme.textDim, fontSize: 13, lineHeight: 19, marginBottom: 10 },
+  warn: { color: '#FCA5A5', fontSize: 12, marginTop: 6 },
+  msg: { color: theme.textDim, fontSize: 12, marginTop: 8, lineHeight: 17 },
+  divider: { height: 1, backgroundColor: theme.borderSoft, marginVertical: 12 },
+  btn: {
+    backgroundColor: theme.accent,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    alignSelf: 'flex-start',
+    marginTop: 6,
+  },
+  btnText: { color: '#071018', fontSize: 12, fontWeight: '800' },
+  btnGhost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: theme.border },
+  btnGhostText: { color: theme.textDim },
+  honesty: { color: theme.textFaint, fontSize: 11, lineHeight: 16, marginTop: 12, fontStyle: 'italic' },
+});

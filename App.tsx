@@ -24,6 +24,11 @@ import { AddScreen } from './src/screens/AddScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { SignalRow } from './src/components/SignalRow';
 import { fmtDateLabel } from './src/engine/recap';
+import * as Notifications from 'expo-notifications';
+import { loadCaptureState, setPauseAll } from './src/capture/captureState';
+import { reconcileLocationCapture } from './src/capture/locationCapture';
+import { reconcilePhotoScan, scanNewPhotos } from './src/capture/photoScan';
+import { setupNotificationControl, handleControlResponse } from './src/capture/notificationControl';
 
 type Tab = 'timeline' | 'recap' | 'ask' | 'add' | 'settings';
 
@@ -58,6 +63,32 @@ export default function App() {
 
   useEffect(() => {
     store.load(demoSignals).then(() => setLoaded(true));
+  }, []);
+
+  // Background capture bootstrap (native only): restore consent state,
+  // register the control notification + action handler, reconcile actual
+  // OS task state, and run the opt-in photo scan on app open.
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    let sub: Notifications.Subscription | undefined;
+    (async () => {
+      await loadCaptureState();
+      await setupNotificationControl();
+      const applyPause = async (v: boolean) => {
+        setPauseAll(v);
+        await reconcileLocationCapture();
+        await reconcilePhotoScan();
+      };
+      sub = Notifications.addNotificationResponseReceivedListener((res) => {
+        handleControlResponse(res, applyPause).then((action) => {
+          if (action === 'open') setTab('settings');
+        });
+      });
+      await reconcileLocationCapture();
+      await reconcilePhotoScan();
+      await scanNewPhotos(); // no-op unless the user turned photo scan on
+    })();
+    return () => sub?.remove();
   }, []);
 
   const signals = store.all;

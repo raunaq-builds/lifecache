@@ -2,7 +2,7 @@
   "expo": {
     "name": "LifeCache",
     "slug": "lifecache",
-    "version": "1.1.6",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -18,13 +18,42 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "app.lifecache.mobile",
-      "versionCode": 8,
+      "versionCode": 9,
       "softwareKeyboardLayoutMode": "resize",
-      "allowBackup": false
+      "allowBackup": false,
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION",
+        "POST_NOTIFICATIONS",
+        "READ_MEDIA_IMAGES",
+        "RECEIVE_BOOT_COMPLETED"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
+    "plugins": [
+      "llama.rn",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "LifeCache uses your location only when you turn location capture on, to record where you were. Records stay on this device.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "LifeCache imports new photos only when you turn photo scan on, so they can appear on your timeline. Images never leave this device.",
+          "isAccessMediaLocationEnabled": true
+        }
+      ],
+      "expo-notifications"
+    ],
     "owner": "raunaq-adlakha",
     "backgroundColor": "#070B12",
     "primaryColor": "#6EE7FF",

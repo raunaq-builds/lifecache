@@ -13,6 +13,8 @@ import { theme } from '../theme';
 import { answerQuery, QueryAnswer } from '../engine/query';
 import { Card, Chip, SectionLabel, Badge } from '../components/ui';
 import { SignalRow } from '../components/SignalRow';
+import { AiAnswer } from '../components/AiAnswer';
+import { isModelReady, generateAskAnswer } from '../ai/aiEngine';
 
 const SUGGESTIONS = [
   'What happened last friday?',
@@ -32,11 +34,26 @@ export function AskScreen({
   const [text, setText] = useState('');
   const [answer, setAnswer] = useState<QueryAnswer | null>(null);
   const [asked, setAsked] = useState('');
+  const [aiReady, setAiReady] = useState(false);
+  const [aiRun, setAiRun] = useState<(() => Promise<import('../ai/aiEngine').GenResult>) | null>(null);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    isModelReady().then(setAiReady).catch(() => setAiReady(false));
+  }, []);
 
   const ask = (q: string) => {
     if (!q.trim()) return;
-    setAnswer(answerQuery(q, signals, Date.now()));
+    const a = answerQuery(q, signals, Date.now());
+    setAnswer(a);
     setAsked(q);
+    // AI answers use the same matched records the rules engine found -
+    // the model only restates what is in front of it.
+    setAiRun(
+      aiReady && a.matched.length > 0
+        ? () => generateAskAnswer(q, a.matched, Date.now())
+        : null,
+    );
   };
 
   // Deep link: #ask?q=garage runs the question on load (web).
@@ -48,10 +65,9 @@ export function AskScreen({
     if (m) {
       const q = decodeURIComponent(m[1]);
       setText(q);
-      setAnswer(answerQuery(q, signals, Date.now()));
-      setAsked(q);
+      ask(q);
     }
-  }, [signals]);
+  }, [signals, aiReady]);
 
   return (
     <ScrollView
@@ -89,6 +105,7 @@ export function AskScreen({
       {answer ? (
         <View>
           <SectionLabel>{asked}</SectionLabel>
+          {aiRun ? <AiAnswer key={`${asked}-${answer.matched.length}`} run={aiRun} recordHint={answer.matched.length} /> : null}
           <View style={styles.answerHead}>
             <Text style={styles.answerDate}>{answer.dateLabel}</Text>
             <Text style={styles.answerHeadline}>{answer.headline}</Text>
@@ -136,8 +153,9 @@ export function AskScreen({
       )}
 
       <Text style={styles.honesty}>
-        Matching is deterministic date + keyword logic over on-device records.
-        No cloud, no language model.
+        The matching below is deterministic date + keyword logic over on-device
+        records. The AI card (when the model is downloaded) restates only the
+        matched records on-device and is labeled separately. No cloud.
       </Text>
       <View style={{ height: 40 }} />
     </ScrollView>

@@ -15,6 +15,8 @@ import { demoSignals } from '../data/demoSeed';
 import { Card, SectionLabel, Badge } from '../components/ui';
 import { daysWithSignals } from '../engine/recap';
 import { parseImport, IMPORT_MAX_RECORDS } from '../engine/importer';
+import { AiSection } from '../components/AiSection';
+import { CaptureSection } from '../components/CaptureSection';
 import * as Clipboard from 'expo-clipboard';
 
 const MAPPING: { need: string; how: string }[] = [
@@ -100,6 +102,11 @@ export function SettingsScreen({
           <Text style={styles.statLabel}>signal types</Text>
         </View>
       </View>
+
+      <CaptureSection />
+      <View style={{ height: 8 }} />
+      <AiSection />
+      <View style={{ height: 8 }} />
 
       <SectionLabel>Import records (JSON)</SectionLabel>
       <Card style={{ marginBottom: 8 }}>

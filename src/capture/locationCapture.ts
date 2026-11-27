@@ -1,0 +1,110 @@
+/**
+ * Consent-based background location capture.
+ *
+ * Transparency contract (user-facing):
+ * - Starts ONLY after in-app consent + the OS "Allow all the time" grant.
+ * - While it runs, Android requires a persistent foreground-service
+ *   notification; that notification is the visible recording indicator and
+ *   carries Pause / Resume / Open controls (see notificationControl.ts).
+ * - Pause-all and the location toggle both stop the task for real
+ *   (stopLocationUpdatesAsync), not just hide UI.
+ * - OS scheduling is best-effort: OEM battery savers can kill the service;
+ *   the app never claims otherwise. Records are labeled source 'sensor'.
+ */
+import * as Location from 'expo-location';
+import * as TaskManager from 'expo-task-manager';
+import { store } from '../store';
+import { getCaptureState, isCaptureActive } from './captureState';
+import { syncControlNotification } from './notificationControl';
+
+export const LOCATION_TASK = 'lifecache-location-updates';
+
+// TaskManager tasks must be defined at module scope so the headless
+// background runtime registers them before events arrive.
+TaskManager.defineTask(LOCATION_TASK, async ({ data, error }) => {
+  if (error) return;
+  // Consent/pause is re-checked on every event: a task event can land just
+  // after the user paused, and it must not write.
+  if (!isCaptureActive('location')) return;
+  const { locations } = (data ?? {}) as { locations?: Location.LocationObject[] };
+  const loc = locations?.[0];
+  if (!loc) return;
+  await store.add({
+    type: 'location',
+    timestamp: Math.round(loc.timestamp ?? Date.now()),
+    title: 'Location update',
+    detail: `${loc.coords.latitude.toFixed(5)}, ${loc.coords.longitude.toFixed(5)}${loc.coords.accuracy ? ` (±${Math.round(loc.coords.accuracy)}m)` : ''}`,
+    lat: loc.coords.latitude,
+    lon: loc.coords.longitude,
+    source: 'sensor',
+    confidence: 0.9,
+  });
+  await syncControlNotification();
+});
+
+export async function hasLocationPermission(): Promise<boolean> {
+  const fg = await Location.getForegroundPermissionsAsync();
+  const bg = await Location.getBackgroundPermissionsAsync();
+  return fg.granted && bg.granted;
+}
+
+/**
+ * Ask for foreground then background ("all the time") permission. The UI
+ * consent sheet runs BEFORE this; this only triggers system dialogs.
+ * Returns true only when background access is granted.
+ */
+export async function requestLocationPermission(): Promise<boolean> {
+  const fg = await Location.requestForegroundPermissionsAsync();
+  if (!fg.granted) return false;
+  const bg = await Location.requestBackgroundPermissionsAsync();
+  return bg.granted;
+}
+
+export async function isLocationCaptureRunning(): Promise<boolean> {
+  try {
+    return await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK);
+  } catch {
+    return false;
+  }
+}
+
+export async function startLocationCapture(): Promise<boolean> {
+  if (!isCaptureActive('location')) return false;
+  if (!(await hasLocationPermission())) return false;
+  await Location.startLocationUpdatesAsync(LOCATION_TASK, {
+    accuracy: Location.Accuracy.Balanced,
+    // Best-effort cadence, tuned for battery. Not a guarantee: the OS may
+    // deliver more or less often, and OEM killers can stop the service.
+    timeInterval: 5 * 60 * 1000,
+    distanceInterval: 100,
+    showsBackgroundLocationIndicator: true,
+    foregroundService: {
+      notificationTitle: 'LifeCache capture',
+      notificationBody: 'Location recording on',
+      notificationColor: '#6EE7B7',
+    },
+  });
+  await syncControlNotification();
+  return true;
+}
+
+export async function stopLocationCapture(): Promise<void> {
+  const running = await isLocationCaptureRunning();
+  if (running) {
+    try {
+      await Location.stopLocationUpdatesAsync(LOCATION_TASK);
+    } catch {
+      // already stopped
+    }
+  }
+  await syncControlNotification();
+}
+
+/** Call after any consent/toggle/pause change: state -> actual task. */
+export async function reconcileLocationCapture(): Promise<void> {
+  const shouldRun = isCaptureActive('location');
+  const running = await isLocationCaptureRunning();
+  if (shouldRun && !running) await startLocationCapture();
+  if (!shouldRun && running) await stopLocationCapture();
+  await syncControlNotification();
+}
