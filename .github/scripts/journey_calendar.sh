@@ -169,7 +169,6 @@ AITEXTEOF
 say "install"
 if adb install -r app.apk; then pass "adb install"; else fail "adb install"; exit 1; fi
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
-adb shell pm grant "$PKG" android.permission.READ_CALENDAR && pass "READ_CALENDAR is declared and grantable (read only; WRITE_CALENDAR is not requested)" || fail "READ_CALENDAR grant"
 if adb shell dumpsys package "$PKG" | grep -q "android.permission.WRITE_CALENDAR"; then fail "app declares WRITE_CALENDAR"; else pass "app does not declare WRITE_CALENDAR"; fi
 
 say "seed a SYNTHETIC device calendar (clearly labelled test entries)"
@@ -194,17 +193,38 @@ for i in $(seq 1 15); do sleep 5; anr_guard; dump; if has "Your journey" || has 
 if has "Download on-device AI"; then tap "Not now" && sleep 3; fi
 tap "Got it" && sleep 3
 shot c00_timeline_before.png
+C0=$(rec_count); echo "baseline record count: $C0"
 if has "TEST ENTRY"; then fail "calendar entries visible BEFORE the user turned Calendar on"; else pass "nothing from the calendar appears before opt-in"; fi
 
 say "Data tab: consent then Calendar toggle"
 tap "Data" && sleep 3
 tap_scroll "I understand" && sleep 3
 shot c01_after_consent.png
-tap_scroll "Calendar import" && sleep 6
+say "deny path: system prompt, tap Don't allow"
+tap_scroll "Calendar import" && sleep 4
+shot c02a_permission_prompt.png
+dump
+if grep -qiE "Allow .* to access your calendar|access your calendar" "$OUT/ui.xml"; then pass "the real Android calendar permission prompt appears when the user turns Calendar on"; else fail "calendar permission prompt shown"; fi
+tap "Don't allow" && sleep 4
+shot c02b_denied.png
+dump
+if grep -qi "Calendar permission not granted" "$OUT/ui.xml"; then pass "denied: the app says so and stays off"; else fail "denied message shown"; fi
+tap "Timeline" && sleep 3
+C1=$(rec_count)
+if [ "$C1" = "$C0" ]; then pass "denied: no record was imported ($C0 -> $C1)"; else fail "denied but record count changed ($C0 -> $C1)"; fi
+tap "Data" && sleep 3
+
+say "allow path"
+tap_scroll "Calendar import" && sleep 4
+tap "Allow" && sleep 8
 shot c02_calendar_on.png
 dump
-if grep -qiE "Calendar: [0-9]+ entr" "$OUT/ui.xml"; then pass "Capture screen reports the calendar import result"; else fail "Capture screen reports import result"; fi
-grep -oiE "Calendar: [0-9]+ entr[a-z]* from the last 30 days imported" "$OUT/ui.xml" | head -1 | tee -a "$RES"
+MSG=$(grep -oiE "Calendar: [0-9]+ entr[a-z]* from the last 30 days imported" "$OUT/ui.xml" | head -1)
+echo "$MSG" | tee -a "$RES"
+if echo "$MSG" | grep -q "Calendar: 2 entries"; then pass "scan reports exactly 2 entries (2 past entries; the future one is excluded)"; else fail "scan should report exactly 2 entries, got: $MSG"; fi
+tap "Timeline" && sleep 3
+C2=$(rec_count)
+if [ "$C2" = "$((C0 + 2))" ]; then pass "record count rose by exactly 2 ($C0 -> $C2)"; else fail "record count should rise by 2 ($C0 -> $C2)"; fi
 
 say "Timeline: imported entries and their inference"
 tap "Timeline" && sleep 3
@@ -228,9 +248,18 @@ for k in 0 1 2 3 4 5; do
   dump; cp "$OUT/ui.xml" "$OUT/ui_re_$k.xml"
   adb shell input swipe 540 900 540 1700 400; sleep 2
 done
-D=$(cat "$OUT"/ui_re_*.xml | grep -o 'text="TEST ENTRY Dentist"' | sort | uniq -c | head -1)
-echo "Dentist rows after restart (as seen across scroll dumps): $D"
+C3=$(rec_count)
+if [ "$C3" = "$C2" ]; then pass "restart rescans the calendar and adds nothing (count stays $C2)"; else fail "restart changed the record count ($C2 -> $C3): duplicates or loss"; fi
 shot c20_after_restart.png
+say "revoke: permission removed, app must not crash and must import nothing"
+adb shell pm revoke "$PKG" android.permission.READ_CALENDAR || true
+sleep 2
+adb shell am start -n "$ACT" >/dev/null 2>&1
+for i in $(seq 1 12); do sleep 5; anr_guard; dump; if has "Your journey"; then break; fi; done
+sleep 8
+C4=$(rec_count)
+if [ "$C4" = "$C3" ]; then pass "after revoke: app opens, nothing added or lost ($C3 -> $C4)"; else fail "after revoke count changed ($C3 -> $C4)"; fi
+shot c21_after_revoke.png
 adb logcat -d > "$OUT/logcat.txt"
 if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt"; then fail "fatal exception"; else pass "no fatal exceptions"; fi
 if grep -q "ReactNativeJS.*Error" "$OUT/logcat.txt"; then fail "ReactNativeJS error"; else pass "no ReactNativeJS errors"; fi

@@ -166,6 +166,31 @@ for m in re.finditer(r'<node[^>]*>', xml):
 AITEXTEOF
 }
 
+
+card_bound(){
+# $1 = regex for the confidence label desc, $2 = regex for a record title inside the SAME card (no other
+# "Event confidence" node between them in document order). Reads all given dump files.
+python3 - "$1" "$2" "${@:3}" <<'PYEOF'
+import sys, re
+lab, rec = re.compile(sys.argv[1], re.I), re.compile(sys.argv[2], re.I)
+for f in sys.argv[3:]:
+    xml = open(f, encoding='utf-8', errors='replace').read()
+    nodes = re.findall(r'<node[^>]*>', xml)
+    items = []
+    for t in nodes:
+        txt = (re.search(r' text="([^"]*)"', t) or [None, ''])[1]
+        desc = (re.search(r'content-desc="([^"]*)"', t) or [None, ''])[1]
+        items.append((txt, desc))
+    last_conf = None
+    for txt, desc in items:
+        if desc.startswith('Event confidence'):
+            last_conf = desc
+        if last_conf is not None and rec.search(txt) and lab.search(last_conf):
+            print('BOUND:', last_conf[:90], '<->', txt[:60]); sys.exit(0)
+sys.exit(1)
+PYEOF
+}
+
 say "install"
 if adb install -r app.apk; then pass "adb install"; else fail "adb install"; exit 1; fi
 ACT=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$PKG" | tail -n 1 | tr -d '\r')
@@ -195,10 +220,15 @@ for k in 1 2 3 4 5 6 7 8; do
 done
 if cat "$OUT"/ui_scroll_*.xml "$OUT/ui_contra.xml" | grep -qi "Event confidence"; then pass "event cards show 'Event confidence' with label"; else fail "event cards show Event confidence"; fi
 if cat "$OUT"/ui_scroll_*.xml | grep -qi "several kinds agree"; then pass "a multi-source event reads 'several kinds agree'"; else fail "several-kinds label shown"; fi
-if cat "$OUT"/ui_scroll_*.xml "$OUT/ui_contra.xml" | grep -qi "disputed"; then pass "the event hit by the contradiction reads 'disputed'"; else fail "disputed event shown"; fi
-if cat "$OUT"/ui_scroll_*.xml | grep -qiE "Likely rest|inferred"; then pass "inferred windows are labelled inferred"; else fail "inferred label"; fi
+FILES="$OUT/ui_contra.xml $OUT/ui_scroll_*.xml"
+if card_bound "disputed" "Location ping|Pitampura|Delhi" $FILES | tee -a "$RES"; then pass "the event card holding the stray Delhi ping is labelled 'disputed' (same card)"; else fail "disputed label bound to the Delhi-ping event card"; fi
+if card_bound "several kinds agree" "Hotel|Aketa|garage|Garage|bonnet|Left home|Car pulled" $FILES | tee -a "$RES"; then pass "a multi-record event card says 'several kinds agree'"; else fail "several kinds agree bound to an event card"; fi
+if cat $FILES | grep -qE 'text="[^"]*\(inferred\)|Likely rest|Likely travel|Unaccounted time'; then pass "an inferred window row is on the timeline"; else fail "inferred row on timeline"; fi
 tap "Recap" && sleep 3
 shot t20_recap.png
+dump; cp "$OUT/ui.xml" "$OUT/ui_recap.xml"
+if grep -qiE "Inferred gaps" "$OUT/ui_recap.xml" && grep -qiE "[0-9]+ events? . [0-9]+ signals?" "$OUT/ui_recap.xml"; then pass "Recap shows event/signal counts and an Inferred gaps stat"; else fail "Recap content (counts + Inferred gaps)"; fi
+if grep -qiE "\(inferred\)" "$OUT/ui_recap.xml"; then pass "Recap marks inferred lines as (inferred)"; else fail "Recap inferred lines"; fi
 adb logcat -d > "$OUT/logcat.txt"
 if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt"; then fail "fatal exception"; else pass "no fatal exceptions"; fi
 if grep -q "ReactNativeJS.*Error" "$OUT/logcat.txt"; then fail "ReactNativeJS error"; else pass "no ReactNativeJS errors"; fi
