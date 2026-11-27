@@ -48,11 +48,10 @@ export function AskScreen({
     setAnswer(a);
     setAsked(q);
     // AI answers use the same matched records the rules engine found -
-    // the model only restates what is in front of it.
+    // the model only restates what is in front of it. With zero matches
+    // the model gets an empty record list and must say so (honesty test).
     setAiRun(
-      aiReady && a.matched.length > 0
-        ? () => generateAskAnswer(q, a.matched, Date.now())
-        : null,
+      aiReady ? () => generateAskAnswer(q, a.matched, Date.now()) : null,
     );
   };
 

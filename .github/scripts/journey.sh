@@ -616,6 +616,10 @@ else
 fi
 
 say "journey 10d: notification action buttons actually control capture"
+# App goes to the background first: actions must arrive while backgrounded,
+# not only when the app is already in front.
+adb shell input keyevent KEYCODE_HOME
+sleep 3
 adb shell input swipe 540 0 540 900
 sleep 3
 dump
@@ -638,6 +642,8 @@ if tap "Pause"; then
   else
     fail "notification status reflects paused state"
   fi
+  adb shell input keyevent KEYCODE_HOME
+  sleep 2
   adb shell input swipe 540 0 540 900
   sleep 3
   dump
@@ -763,6 +769,44 @@ if tap "Download model"; then
   else
     fail "recap AI generate button"
   fi
+
+say "journey 12b: unknown question must retain uncertainty"
+fg
+# Fresh launch clears transient Ask state
+adb shell am force-stop "$PKG"
+sleep 2
+fg
+tap "Ask" && sleep 3
+ASKBOX_XY=$(dump; find_node "What happened during the garage stop?") || true
+if [ -n "${ASKBOX_XY:-}" ]; then
+  adb shell input tap $ASKBOX_XY
+  sleep 1
+  adb shell input text "What%sdid%sI%seat%sin%sParis%slast%sweek"
+  sleep 1
+  adb shell input keyevent KEYCODE_ENTER
+  sleep 3
+  kbd_off
+  if tap "Generate AI answer"; then
+    U_OK=0
+    for i in $(seq 1 24); do
+      sleep 10
+      dump
+      if has "tok/s" || has "on this device" || has "AI could not run"; then U_OK=1; break; fi
+    done
+    shot r40_ai_unknown.png
+    UTXT=$(ai_answer_text)
+    echo "AI unknown-question text: ${UTXT:-<none>}" | tee -a "$RES"
+    if echo "${UTXT:-}" | grep -qi "no stored records"; then
+      pass "AI retains uncertainty on unknown question (no invented facts)"
+    else
+      fail "AI retains uncertainty on unknown question: got '${UTXT:-none}'"
+    fi
+  else
+    fail "unknown question AI generate button"
+  fi
+else
+  fail "ask input box for unknown question"
+fi
 else
   fail "download model button"
 fi
