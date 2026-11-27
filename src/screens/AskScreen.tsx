@@ -142,9 +142,9 @@ export function AskScreen({
       {answer ? (
         <View>
           <SectionLabel>{asked}</SectionLabel>
-          {answer.matched.some(isSampleSignal) ? (
+          {!(sem.phase === 'done' && sem.res?.mode === 'abstain') && (sem.phase === 'done' && sem.res && sem.res.mode === 'ranked' ? sem.res.shown : answer.matched).some(isSampleSignal) ? (
             <Text style={{ color: theme.inferred, fontSize: 12, marginBottom: 8 }}>
-              SAMPLE DATA: {answer.matched.filter(isSampleSignal).length} of {answer.matched.length} matched records are the built-in sample journey, not your own captures.
+              SAMPLE DATA: the records shown are the built-in sample journey, not your own captures.
             </Text>
           ) : null}
           {aiReady && answer.matched.length > 0 && unknownWord ? (
@@ -191,8 +191,8 @@ export function AskScreen({
               )}
             </Card>
           ) : null}
-          {aiRun ? <AiAnswer key={`${asked}-${answer.matched.length}`} run={aiRun} recordHint={answer.matched.length} sampleHint={answer.matched.filter(isSampleSignal).length} /> : null}
-          {sem.phase === 'done' && sem.res?.mode === 'abstain' ? null : (<>
+          {aiRun && !(sem.phase === 'done' && sem.res && sem.res.mode !== 'day') ? <AiAnswer key={`${asked}-${answer.matched.length}`} run={aiRun} recordHint={answer.matched.length} sampleHint={answer.matched.filter(isSampleSignal).length} /> : null}
+          {sem.phase === 'done' && sem.res && sem.res.mode !== 'day' ? null : (<>
           <View style={styles.answerHead}>
             <Text style={styles.answerDate}>{answer.dateLabel}</Text>
             <Text style={styles.answerHeadline}>{answer.headline}</Text>
@@ -241,9 +241,11 @@ export function AskScreen({
       )}
 
       <Text style={styles.honesty}>
-        The matching below is deterministic date + keyword logic over on-device
-        records. The AI card (when the model is downloaded) restates only the
-        matched records on-device and is labeled separately. No cloud.
+        Search runs on this device and never uses the cloud. When the on-device
+        search is ready it ranks records by meaning and may suggest a record or
+        say it has no confident match; a suggestion is a guess, not a confirmed
+        answer. Day questions use date logic over your records. Source reliability
+        labels describe how a record was captured, not how sure an answer is.
       </Text>
       <View style={{ height: 40 }} />
     </ScrollView>

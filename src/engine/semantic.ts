@@ -55,13 +55,19 @@ const IRREG: Record<string, string> = {
   slept: 'sleep', sona: 'sleep', soya: 'sleep', drove: 'drive', paid: 'pay', spent: 'spend',
   texted: 'text', msg: 'text', message: 'text', messages: 'text',
 };
-export const stem = (w: string) => IRREG[w] ?? w.replace(/(ing|ed|es|s)$/, '');
-const GROUPS: string[][] = [
+export const stem = (w: string): string =>
+  (IRREG[w] ?? w).replace(/^(.{3,}?)(ing|ed|es|s)$/, '$1').replace(/^(.{3,})e$/, '$1');
+const RAW_GROUPS: string[][] = [
   ['call', 'phone', 'dial', 'rang'],
   ['text', 'whatsapp', 'sms'],
   ['sleep', 'hotel', 'stay', 'room'],
   ['cost', 'price', 'bill', 'rs', 'pay', 'spend', 'kharcha', 'kitna'],
+  ['repair', 'fix', 'mechanic', 'garage', 'workshop', 'replace', 'hose', 'radiator', 'breakdown', 'puncture'],
+  ['food', 'meal', 'breakfast', 'lunch', 'dinner', 'dhaba', 'chai', 'snack', 'restaurant', 'khana', 'nashta'],
+  ['reach', 'arrive', 'pahunch', 'pahunche'],
 ];
+const GROUPS: string[][] = RAW_GROUPS.map((g) => g.map(stem));
+const PEOPLE = ['family', 'friend', 'group', 'mom', 'papa', 'ghar', ...GROUPS[1]];
 const groupOf = (s: string) => GROUPS.find((g) => g.includes(s)) ?? [s];
 const STOP = new Set('a an the i me my we did do does is was were are of to in on at for and or what which who when where how much many any there it that this with from by be have had has show tell about'.split(' '));
 const words = (t: string) => t.toLowerCase().match(/[a-z0-9]+/g) ?? [];
@@ -72,7 +78,12 @@ export const LEX_COV = 0.4;
 export const LEX_MIN_COS = 0.18;
 export const TIE = 0.05;
 
-const hasAmount = (s: Signal) => /Rs\.?\s?[\d,]+/i.test(recordText(s));
+const hasAmount = (s: Signal) => {
+  const t = recordText(s).replace(/\d[\d,]*\s*km\b/gi, '');
+  return /(?:Rs\.?|₹|INR)\s?\d|\d\s?(?:rs|rupees?|₹)\b|\b\d{1,3}(?:,\d{3})+\b|\b\d{3,}\b/i.test(t);
+};
+/** Exact stem hit counts fully, a synonym-group-only hit counts 0.7. */
+const hitW = (w: string, st: Set<string>) => (st.has(w) ? 1 : groupOf(w).some((g) => st.has(g)) ? 0.7 : 0);
 const kmOf = (s: Signal): number | undefined => {
   const m = recordText(s).match(/(\d[\d,]*)\s*km\b/i);
   return m ? Number(m[1].replace(/,/g, '')) : undefined;
@@ -106,6 +117,7 @@ export function semanticAnswer(
 
   const qs = contentStems(question);
   const rstems = pool.map((s) => new Set(words(recordText(s)).map(stem)));
+  const rIdx = new Map(pool.map((s, i) => [s.id, i] as const));
   // Required-concept guard: a query word from a known concept group must be supported by some record.
   for (const w of qs) {
     const g = groupOf(w);
@@ -126,25 +138,26 @@ export function semanticAnswer(
   const idfN = pool.length;
   const idf = (w: string) => Math.log(1 + idfN / (1 + rstems.filter((st) => groupOf(w).some((x) => st.has(x))).length));
   const needAmt = asksAmount(question);
+  const asksWho = /\b(who|kisko|kisse|kaun)\b/i.test(question);
   const sc = pool
     .map((s, i) => ({ s, st: rstems[i], v: vecs.get(s.id) }))
     .filter((x): x is { s: Signal; st: Set<string>; v: number[] } => !!x.v)
     .filter((x) => !needAmt || hasAmount(x.s))
     .map((x) => {
       let hit = 0, tot = 0;
-      for (const w of qs) { const wt = idf(w); tot += wt; if (groupOf(w).some((g) => x.st.has(g))) hit += wt; }
+      for (const w of qs) { const wt = idf(w); tot += wt; hit += wt * hitW(w, x.st); }
       const cov = tot ? hit / tot : 0;
       const cos = dot(qVec, x.v);
-      return { s: x.s, cos, cov, score: 0.6 * cos + 0.4 * cov + (needAmt ? 0.08 : 0) };
+      return { s: x.s, cos, cov, score: 0.6 * cos + 0.4 * cov + (asksWho && PEOPLE.some((p) => x.st.has(p)) ? 0.08 : 0) };
     })
     .sort((a, b) => b.score - a.score);
   if (!sc.length) return { mode: 'abstain', shown: [], scores: [], reason: 'No record of the kind this question needs.' };
   const top = sc[0];
   if (needAmt) {
-    const topical = qs.filter((w) => groupOf(w).length === 1 || !groupOf(w).includes('cost'));
-    const stT = rstems[pool.indexOf(top.s)];
+    const topical = qs.filter((w) => !groupOf(w).includes('cost'));
+    const stT = rstems[rIdx.get(top.s.id) ?? 0];
     let h = 0, t = 0;
-    for (const w of topical) { const wt = idf(w); t += wt; if (groupOf(w).some((g) => stT.has(g))) h += wt; }
+    for (const w of topical) { const wt = idf(w); t += wt; h += wt * hitW(w, stT); }
     if (t > 0 && h / t < LEX_COV) {
       return { mode: 'abstain', shown: [], scores: [], reason: 'No record with an amount clearly matches what the question asks about.' };
     }

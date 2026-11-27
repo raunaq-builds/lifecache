@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { semanticAnswer, unsupportedNames, normalize, SEM_THRESHOLD } from '../semantic';
+import { semanticAnswer, unsupportedNames, normalize, SEM_THRESHOLD, stem } from '../semantic';
 import { demoSignals } from '../../data/demoSeed';
 
 const NOW = new Date('2026-11-25T12:00:00+05:30').getTime();
@@ -69,4 +69,11 @@ test('semantic: amount question only considers records that state an amount', ()
   const vecs = new Map(sig.map((s) => [s.id, unit(0)]));
   const r = semanticAnswer('How much did the radiator repair cost?', sig, NOW, unit(0), vecs);
   assert.ok(r.shown.every((s) => /Rs\.?\s?[\d,]+/i.test(`${s.title} ${s.detail ?? ''}`)));
+});
+
+test('stem: short tokens stay whole', () => {
+  assert.equal(stem('rs'), 'rs');
+  assert.equal(stem('sms'), 'sms');
+  assert.equal(stem('stays'), 'stay');
+  assert.equal(stem('repaired'), 'repair');
 });
