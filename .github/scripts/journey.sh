@@ -113,12 +113,18 @@ say "install a real PDF viewer (MuPDF from the official F-Droid repo)"
 PDF_VIEWER=0
 MUPDF_VER=$(curl -s https://f-droid.org/api/v1/packages/com.artifex.mupdf.viewer.app | python3 -c "import sys,json; print(max(p['versionCode'] for p in json.load(sys.stdin)['packages']))" 2>/dev/null || true)
 if [ -n "$MUPDF_VER" ]; then
-  curl -sL -o mupdf.apk "https://f-droid.org/repo/com.artifex.mupdf.viewer.app_${MUPDF_VER}.apk"
-  if file mupdf.apk | grep -qi "zip\|android" && adb install -r mupdf.apk >/dev/null 2>&1 && adb shell pm list packages | grep -qi mupdf; then
-    PDF_VIEWER=1
-    pass "MuPDF viewer installed from F-Droid (vercode $MUPDF_VER)"
+  HTTP=$(curl -sL -w '%{http_code}' -o mupdf.apk "https://f-droid.org/repo/com.artifex.mupdf.viewer.app_${MUPDF_VER}.apk" || true)
+  FILETYPE=$(file mupdf.apk 2>/dev/null | head -c 120)
+  if [ "$HTTP" = "200" ] && echo "$FILETYPE" | grep -qi "zip"; then
+    INSTOUT=$(adb install -r mupdf.apk 2>&1 | tail -2)
+    if adb shell pm list packages | grep -qi mupdf; then
+      PDF_VIEWER=1
+      pass "MuPDF viewer installed from F-Droid (vercode $MUPDF_VER)"
+    else
+      echo "MuPDF adb install failed: $INSTOUT; falling back to graceful-path assertions" >> "$RES"
+    fi
   else
-    echo "MuPDF install failed; falling back to graceful-path assertions" >> "$RES"
+    echo "MuPDF download failed (HTTP $HTTP, file: $FILETYPE); falling back to graceful-path assertions" >> "$RES"
   fi
 else
   echo "F-Droid API unreachable; falling back to graceful-path assertions" >> "$RES"
@@ -366,8 +372,14 @@ say "journey 8b: import pasted JSON (records travel, attachment references skipp
 fg
 tap "Data" && sleep 2
 if tap "Paste JSON here"; then
-  adb shell input text '[{"type":"photo","title":"Import%ssmoke","timestamp":1795667400000,"tz":"Asia/Calcutta","attachmentUri":"file:///nope.jpg","attachmentName":"nope.jpg"}]'
+  # quotes and braces must survive TWO shell parses (host adb + device sh)
+  adb shell input text '[\{\"type\":\"photo\",\"title\":\"Import%ssmoke\",\"timestamp\":1795667400000,\"tz\":\"Asia/Calcutta\",\"attachmentUri\":\"file:///nope.jpg\",\"attachmentName\":\"nope.jpg\"\}]'
   sleep 1
+  dump
+  if ! has "Import smoke"; then
+    fail "UI import: JSON typing mangled by shell quoting"
+    shot r28_import_result.png
+  fi
   kbd_off
   tap_scroll "Import" && sleep 4
   # the report line may sit below the fold - scroll, then check
