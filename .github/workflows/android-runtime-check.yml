@@ -87,13 +87,21 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -la /dev/kvm
 
+      - name: Free runner disk (emulator needs about 7.4 GB for userdata)
+        run: |
+          df -h / /home/runner | cat
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL /usr/local/.ghcup 2>/dev/null || true
+          sudo docker image prune --all --force >/dev/null 2>&1 || true
+          df -h / /home/runner | cat
+
       - name: Run user-journey runtime test
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ inputs.api_level }}
           arch: x86_64
           target: ${{ inputs.image_target }}
-          emulator-boot-timeout: 1500
+          emulator-boot-timeout: 420
+          disk-size: 4096M
           profile: pixel_6
           force-avd-creation: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 4096
