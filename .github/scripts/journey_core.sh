@@ -378,7 +378,7 @@ say "journey 10d: notification action buttons actually control capture"
 # not only when the app is already in front.
 adb shell input keyevent KEYCODE_HOME
 sleep 3
-adb shell input swipe 540 0 540 900
+adb shell cmd statusbar expand-notifications
 sleep 3
 dump
 for k in 1 2 3; do
@@ -407,7 +407,7 @@ if tap "Pause"; then
   fi
   adb shell input keyevent KEYCODE_HOME
   sleep 2
-  adb shell input swipe 540 0 540 900
+  adb shell cmd statusbar expand-notifications
   sleep 3
   dump
   if tap "Resume"; then
@@ -462,6 +462,8 @@ if tap_switch 2; then
 fi
 adb push seed.png /sdcard/Pictures/lc_scan_test.png >/dev/null 2>&1 || true
 adb shell touch /sdcard/Pictures/lc_scan_test.png || true
+NOWS=$(date +%s)
+adb shell content insert --uri content://media/external/images/media --bind _data:s:/sdcard/Pictures/lc_scan_test.png --bind _display_name:s:lc_scan_test.png --bind mime_type:s:image/png --bind date_added:i:$NOWS --bind date_modified:i:$NOWS --bind datetaken:l:${NOWS}000 2>&1 | head -2 | tee -a "$RES" || true
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/lc_scan_test.png >/dev/null 2>&1 || true
 sleep 6
 if tap "Scan now"; then
@@ -506,7 +508,7 @@ if tap_scroll "Download model"; then
   fi
   tap "Ask" && sleep 4
   shot r38b_ask_ready.png
-  tap_retry "What did I do yesterday?" || true
+  tap_retry "Where was I on 20 nov?" || true
   sleep 2
   if tap_retry "Generate AI answer"; then
     GEN_OK=0
