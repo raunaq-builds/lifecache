@@ -29,6 +29,11 @@ on:
         required: false
         default: 'default'
         type: string
+      api_level:
+        description: 'emulator API level'
+        required: false
+        default: '33'
+        type: string
       script:
         description: 'journey script file name under .github/scripts'
         required: false
@@ -85,7 +90,7 @@ jobs:
       - name: Run user-journey runtime test
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 33
+          api-level: ${{ inputs.api_level }}
           arch: x86_64
           target: ${{ inputs.image_target }}
           emulator-boot-timeout: 1500
