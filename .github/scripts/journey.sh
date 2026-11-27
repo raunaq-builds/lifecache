@@ -382,7 +382,7 @@ for ch in sys.argv[1]:
     if ch == ' ':
         print("adb shell input text '%s'")
     elif ch == '"':
-        print('adb shell input text \'\"\'')
+        print('adb shell input text \'\\"\'')
     else:
         print("adb shell input text '" + ch + "'")
 KEYEOF
@@ -472,6 +472,9 @@ say "gesture navigation check"
 adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural || true
 sleep 3
 fg
+# monkey may have left a confirm dialog open - dismiss it before asserting
+dump
+if has "Are you sure"; then tap "CANCEL" || true; sleep 2; fi
 shot r17_gesture_nav.png
 if has "Add" && has "Timeline"; then pass "app usable with gesture nav"; else fail "app usable with gesture nav"; fi
 adb shell cmd overlay disable com.android.internal.systemui.navbar.gestural || true
