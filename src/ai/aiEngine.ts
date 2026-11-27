@@ -132,7 +132,7 @@ async function generateInner(system: string, user: string, truncated: boolean, r
         ...GEN_PARAMS,
         messages: [
           { role: 'system', content: system },
-          { role: 'user', content: user },
+          { role: 'user', content: user + '\n/no_think' },
         ],
       },
       () => {
@@ -143,7 +143,7 @@ async function generateInner(system: string, user: string, truncated: boolean, r
     const ms = Date.now() - started;
     const tps = res.timings?.predicted_per_second ?? 0;
     console.warn(`[LC-AI] ok tokens=${streamed} ms=${ms} tps=${tps}`);
-    const outText = (res.text ?? '').trim();
+    const outText = (res.text ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
     const capped = streamed >= GEN_PARAMS.n_predict - 1 || (res as { stopped_limit?: number }).stopped_limit === 1;
     const bad = check ? check(outText, capped) : null;
     if (bad) {

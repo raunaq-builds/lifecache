@@ -11,18 +11,18 @@ import * as FileSystem from 'expo-file-system/legacy';
  */
 
 export const MODEL = {
-  name: 'Qwen2.5 1.5B Instruct (Q4_K_M)',
-  url: 'https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf',
+  name: 'Qwen3 4B (Q4_K_M)',
+  url: 'https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf',
   /** Exact bytes from the HuggingFace model API (verified 2026-11-27). */
-  sizeBytes: 1117320736,
-  sizeLabel: '1.12 GB',
+  sizeBytes: 2497280256,
+  sizeLabel: '2.50 GB',
   /** Heuristic free-RAM need stated to the user; measured on the emulator run. */
-  ramLabel: '~1.5 GB free RAM recommended',
+  ramLabel: '~3.5 GB free RAM recommended',
   license: 'Apache 2.0 (Qwen)',
 } as const;
 
 export function modelPath(): string {
-  return `${FileSystem.documentDirectory}model/qwen2.5-1.5b-instruct-q4_k_m.gguf`;
+  return `${FileSystem.documentDirectory}model/qwen3-4b-q4_k_m.gguf`;
 }
 
 export interface ModelStatus {

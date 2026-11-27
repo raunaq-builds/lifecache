@@ -234,7 +234,7 @@ CS_END=$(date +%s)
 echo "cold start to interactive timeline: $((CS_END - CS_START))s (launcher ANR dismissals are Quickstep, not the app; logcat is checked for ANR in $PKG separately)" | tee -a "$RES"
 shot r01_first_launch.png
 if has "Download on-device AI"; then
-  if has "1.12 GB" && has "Not now"; then pass "first-launch AI prompt shows size with Download and Not now"; else fail "first-launch AI prompt shows size with Download and Not now"; fi
+  if has "2.50 GB" && has "Not now"; then pass "first-launch AI prompt shows size with Download and Not now"; else fail "first-launch AI prompt shows size with Download and Not now"; fi
   tap "Not now" && sleep 3
 else
   fail "first-launch AI prompt shown"
@@ -297,10 +297,10 @@ fg
 tap "Data" && sleep 3
 tap_scroll "On-device AI" || true
 shot r37_ai_section.png
-if has "1.12 GB" && has "Apache 2.0"; then pass "model size + license shown before download"; else fail "model size + license shown before download"; fi
+if has "2.50 GB" && has "Apache 2.0"; then pass "model size + license shown before download"; else fail "model size + license shown before download"; fi
 if tap_scroll "Download model"; then
   DL_OK=0
-  for i in $(seq 1 60); do
+  for i in $(seq 1 90); do
     sleep 10
     dump
     if has "READY"; then DL_OK=1; break; fi
