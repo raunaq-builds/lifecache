@@ -372,13 +372,24 @@ say "journey 8b: import pasted JSON (records travel, attachment references skipp
 fg
 tap "Data" && sleep 2
 if tap "Paste JSON here"; then
-  # quotes and braces must survive TWO shell parses (host adb + device sh);
-  # long single input-text calls truncate on the emulator IME, so send chunks
-  adb shell input text '[\{\"type\":\"photo\",\"title\":\"Import%ssmoke\",'
-  sleep 1
-  adb shell input text '\"timestamp\":1795667400000,'
-  sleep 1
-  adb shell input text '\"attachmentUri\":\"x.jpg\"\}]'
+  # IME text entry (input text) is lossy under GBoard prediction; keyevents
+  # bypass the IME entirely - one deterministic keyevent per character
+  IMPORT_JSON='[{"type":"photo","title":"Import smoke","timestamp":1795667400000,"attachmentUri":"x.jpg"}]'
+  python3 - "$IMPORT_JSON" > /tmp/import_keys.sh <<'KEYEOF'
+import sys
+m = {c: 'KEYCODE_' + c.upper() for c in 'abcdefghijklmnopqrstuvwxyz0123456789'}
+m.update({
+    '[': 'KEYCODE_LEFT_BRACKET', ']': 'KEYCODE_RIGHT_BRACKET',
+    ',': 'KEYCODE_COMMA', '.': 'KEYCODE_PERIOD', ' ': 'KEYCODE_SPACE',
+    '"': 'KEYCODE_SHIFT_LEFT KEYCODE_APOSTROPHE',
+    ':': 'KEYCODE_SHIFT_LEFT KEYCODE_SEMICOLON',
+    '{': 'KEYCODE_SHIFT_LEFT KEYCODE_LEFT_BRACKET',
+    '}': 'KEYCODE_SHIFT_LEFT KEYCODE_RIGHT_BRACKET',
+})
+for ch in sys.argv[1]:
+    print('adb shell input keyevent ' + m[ch])
+KEYEOF
+  bash /tmp/import_keys.sh
   sleep 1
   dump
   if ! has "Import smoke"; then
