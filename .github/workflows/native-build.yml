@@ -1,0 +1,77 @@
+name: native-build
+
+# Free native Android build (EAS Free plan quota exhausted). Signs with the
+# project's existing EAS release keystore (supplied via repo secrets) so the
+# APK installs as an UPDATE over earlier EAS-built APKs. Secrets are never
+# printed. Only the certificate SHA-256 is printed to compare identities.
+
+on:
+  workflow_dispatch:
+    inputs:
+      baseline_apk_url:
+        description: 'Earlier EAS APK URL, to compare signing certificates'
+        required: true
+        type: string
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - name: Prebuild native project
+        run: npx expo prebuild --platform android --no-install
+      - name: Configure release signing from secrets
+        env:
+          LC_KS_B64: ${{ secrets.LC_KS_B64 }}
+        run: |
+          echo "$LC_KS_B64" | base64 -d > android/app/release.jks
+          python3 - <<'PY'
+          import re
+          p='android/app/build.gradle'
+          s=open(p).read()
+          sc='''    signingConfigs {
+        release {
+            storeFile file("release.jks")
+            storePassword System.getenv("LC_KS_PASS")
+            keyAlias System.getenv("LC_KS_ALIAS")
+            keyPassword System.getenv("LC_KEY_PASS")
+        }
+'''
+          s=s.replace('    signingConfigs {\n',sc,1)
+          # release buildType uses release signing
+          i=s.index('buildTypes {')
+          j=s.index('release {',i)
+          k=s.index('signingConfig signingConfigs.debug',j)
+          s=s[:k]+'signingConfig signingConfigs.release'+s[k+len('signingConfig signingConfigs.debug'):]
+          open(p,'w').write(s)
+          PY
+          grep -n "signingConfig" android/app/build.gradle | sed 's/password.*/<hidden>/I'
+      - name: Build release APK (arm64-v8a + x86_64)
+        env:
+          LC_KS_PASS: ${{ secrets.LC_KS_PASS }}
+          LC_KS_ALIAS: ${{ secrets.LC_KS_ALIAS }}
+          LC_KEY_PASS: ${{ secrets.LC_KEY_PASS }}
+        working-directory: android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --no-daemon --stacktrace
+      - name: Verify signing identity and version
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          echo "APK: $APK"; ls -l "$APK"
+          curl -sL -o /tmp/baseline.apk "${{ inputs.baseline_apk_url }}"
+          echo "NEW cert:"; $BT/apksigner verify --print-certs "$APK" | grep -E "SHA-256|Verifies"
+          echo "BASELINE cert:"; $BT/apksigner verify --print-certs /tmp/baseline.apk | grep -E "SHA-256|Verifies"
+          $BT/aapt2 dump badging "$APK" | grep -E "package:|sdkVersion|targetSdk" | head -3
+          cp "$APK" lifecache-native.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lifecache-native-apk
+          path: lifecache-native.apk
+          retention-days: 7
