@@ -76,6 +76,18 @@ class Store {
   /** externalIds the user deleted: automatic scans must not bring them back. */
   private tombstones = new Set<string>();
   private adapter: StorageAdapter = AsyncStorage;
+  /** Set when stored data existed but could not be read; blocks persistence so nothing overwrites it. */
+  private readFailed = false;
+  /** Set when a write to storage failed (e.g. storage full). Records survive in memory only. */
+  private persistFailed = false;
+
+  get hadReadFailure() {
+    return this.readFailed;
+  }
+
+  get hadPersistFailure() {
+    return this.persistFailed;
+  }
 
   setAdapter(a: StorageAdapter) {
     this.adapter = a;
@@ -102,16 +114,23 @@ class Store {
   }
 
   private async persist() {
+    // Never write over stored data that could not be read this session: the
+    // on-disk copy (and its backup) may still be recoverable.
+    if (this.readFailed) return;
     try {
       await this.adapter.setItem(KEY, JSON.stringify(this.signals));
+      this.persistFailed = false;
     } catch {
-      // storage full or unavailable; app keeps working in-memory
+      // storage full or unavailable; app keeps working in-memory, but flag it:
+      // without a flag, records vanish silently at the next restart.
+      this.persistFailed = true;
     }
   }
 
   async load(seed: () => Signal[]) {
+    let raw: string | null = null;
     try {
-      const raw = await this.adapter.getItem(KEY);
+      raw = await this.adapter.getItem(KEY);
       const seeded = await this.adapter.getItem(SEED_FLAG);
       try {
         const t = await this.adapter.getItem(TOMB_KEY);
@@ -133,7 +152,17 @@ class Store {
         await this.persist();
       }
     } catch {
-      this.signals = seed();
+      // Stored data existed but could not be read or parsed. NEVER overwrite
+      // it with the demo seed (the next persist would destroy the user's
+      // records): keep a backup copy, start EMPTY, and block persistence for
+      // this session so nothing can clobber what may still be recoverable.
+      this.readFailed = true;
+      try {
+        if (raw) await this.adapter.setItem(`${KEY}.corrupt-backup`, raw);
+      } catch {
+        // best effort: the original key is still untouched
+      }
+      this.signals = [];
     }
     this.ready = true;
     this.emit();
@@ -144,6 +173,8 @@ class Store {
     this.signals = [];
     this.tombstones = new Set();
     this.ready = false;
+    this.readFailed = false;
+    this.persistFailed = false;
   }
 
   async add(input: NewSignal): Promise<Signal> {

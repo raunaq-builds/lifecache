@@ -19,7 +19,7 @@ function cal(): typeof import('expo-calendar/legacy') | null {
   }
 }
 import { store } from '../store';
-import { isCaptureActive, setLastCalendarScan } from './captureState';
+import { isCaptureActive, setLastCalendarScan, isLoaded, loadCaptureState } from './captureState';
 import { mapCalendarEvent } from './calendarMap';
 
 export const CALENDAR_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000;
@@ -43,6 +43,10 @@ export function scanCalendar(): Promise<CalendarScanResult> {
 }
 
 async function run(): Promise<CalendarScanResult> {
+  // Same headless safety as the photo scan: load persisted consent and
+  // records if no UI ever mounted in this process. Never seed demo data.
+  if (!isLoaded()) await loadCaptureState();
+  if (!store.isReady) await store.load(() => []);
   if (!isCaptureActive('calendar')) return { scanned: false, added: 0, reason: 'off' };
   const Calendar = cal();
   if (!Calendar) return { scanned: false, added: 0, reason: 'unavailable' };

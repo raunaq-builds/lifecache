@@ -84,6 +84,16 @@ export async function planPhotoScan(lib: PhotoLib, since: number, startedAt: num
     } as NewSignal);
   }
   const last = assets.length ? Math.max(...assets.map((a) => a.creationTime)) : since;
-  const watermark = partial ? Math.max(since, last) : startedAt;
+  const first = assets.length ? Math.min(...assets.map((a) => a.creationTime)) : since;
+  // Partial scans: step the watermark 1s BACK from the newest asset actually
+  // read. Android MediaStore DATE_ADDED has whole-second precision and the
+  // boundary operator of the createdAfter filter is not reliable across
+  // platform versions, so assets sharing the boundary second could otherwise
+  // be skipped forever. The overlap this creates is harmless: externalId
+  // dedup (store.importUnique) absorbs it.
+  // Exception: when everything read sits in ONE second (first === last), a
+  // stepped-back watermark would re-read the identical page set forever and
+  // never advance; accept the boundary risk instead and move forward.
+  const watermark = !partial ? startedAt : first === last ? last : Math.max(since, last - 1000);
   return { inputs, watermark, partial, firstScan };
 }

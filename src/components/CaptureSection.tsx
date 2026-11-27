@@ -32,6 +32,7 @@ export function CaptureSection() {
   const [state, setState] = useState<CaptureState>(getCaptureState());
   const [locPerm, setLocPerm] = useState(false);
   const [photoPerm, setPhotoPerm] = useState(false);
+  const [calPerm, setCalPerm] = useState(false);
   const [locRunning, setLocRunning] = useState(false);
   const lastRunLogged = React.useRef<boolean | null>(null);
   const [scanMsg, setScanMsg] = useState('');
@@ -63,6 +64,14 @@ export function CaptureSection() {
     setLocRunning(run);
     const mp = await MediaLibrary.getPermissionsAsync().catch(() => null);
     setPhotoPerm(!!mp?.granted);
+    let cp: { granted?: boolean } | null = null;
+    try {
+      const Calendar = require('expo-calendar/legacy') as typeof import('expo-calendar/legacy');
+      cp = await Calendar.getCalendarPermissionsAsync().catch(() => null);
+    } catch {
+      cp = null; // calendar module not in this build
+    }
+    setCalPerm(!!cp?.granted);
   };
 
   useEffect(() => {
@@ -293,6 +302,9 @@ export function CaptureSection() {
                 <Text style={[styles.btnText, styles.btnGhostText]}>Scan now</Text>
               </Pressable>
             ) : null}
+            {!photoPerm && state.sources.photos ? (
+              <Text style={styles.warn}>System permission missing — photo scan cannot run. Open settings to grant it.</Text>
+            ) : null}
             {state.lastPhotoScan ? (
               <Text style={styles.meta}>
                 Last scan: {new Date(state.lastPhotoScan).toLocaleString('en-IN')}
@@ -325,6 +337,9 @@ export function CaptureSection() {
                 />
               </View>
             </View>
+            {!calPerm && state.sources.calendar ? (
+              <Text style={styles.warn}>System permission missing — calendar import cannot run. Open settings to grant it.</Text>
+            ) : null}
             {state.lastCalendarScan ? (
               <Text style={styles.meta}>
                 Last calendar scan: {new Date(state.lastCalendarScan).toLocaleString('en-IN')}

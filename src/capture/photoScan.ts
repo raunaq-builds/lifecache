@@ -19,7 +19,7 @@ import * as MediaLibrary from 'expo-media-library/legacy';
 import * as BackgroundFetch from 'expo-background-fetch';
 import * as TaskManager from 'expo-task-manager';
 import { store } from '../store';
-import { isCaptureActive, getCaptureState, setLastPhotoScan } from './captureState';
+import { isCaptureActive, getCaptureState, setLastPhotoScan, isLoaded, loadCaptureState } from './captureState';
 import { planPhotoScan, PhotoLib, PhotoAsset } from './photoScanCore';
 
 export const PHOTO_SCAN_TASK = 'lifecache-photo-scan';
@@ -69,6 +69,11 @@ const lib: PhotoLib = {
 };
 
 async function runScan(): Promise<ScanResult> {
+  // Headless safety: the BackgroundFetch task can run in a process where no
+  // UI ever mounted, so persisted consent and records must be loaded before
+  // the gate check and any write. Never seed demo data headless.
+  if (!isLoaded()) await loadCaptureState();
+  if (!store.isReady) await store.load(() => []);
   if (!isCaptureActive('photos')) return { scanned: false, added: 0, reason: 'off' };
   const perm = await MediaLibrary.getPermissionsAsync();
   if (!perm.granted) return { scanned: false, added: 0, reason: 'no-permission' };
@@ -84,6 +89,9 @@ async function runScan(): Promise<ScanResult> {
 // Headless best-effort re-scan. OS schedules this; cadence not guaranteed.
 TaskManager.defineTask(PHOTO_SCAN_TASK, async () => {
   try {
+    // Headless safety: load persisted consent before the gate check (no UI
+    // may ever have mounted in this process).
+    if (!isLoaded()) await loadCaptureState();
     if (!isCaptureActive('photos')) return BackgroundFetch.BackgroundFetchResult.NoData;
     const r = await scanNewPhotos();
     return r.added > 0

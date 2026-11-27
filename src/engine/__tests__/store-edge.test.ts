@@ -69,11 +69,15 @@ test('store: replaceAll (reset demo) and importMany round-trip through storage',
   assert.equal(store.all[0].source !== undefined, true);
 });
 
-test('store: corrupted stored JSON falls back to seed instead of crashing', async () => {
+test('store: corrupted stored JSON is preserved, never overwritten by seed or later writes', async () => {
   const adapter = freshStore();
   await adapter.setItem('lifecache.signals.v1', '{corrupted!!');
   await store.load(() => demoSignals());
-  assert.ok(store.all.length > 10, 'corrupt storage recovers to demo seed');
+  assert.equal(store.all.length, 0, 'unreadable user data must not be replaced by demo seed');
+  assert.equal(adapter.data.get('lifecache.signals.v1.corrupt-backup'), '{corrupted!!');
+  await store.add({ type: 'photo', timestamp: 1, title: 'new' });
+  assert.equal(adapter.data.get('lifecache.signals.v1'), '{corrupted!!', 'persist stays blocked after a read failure');
+  assert.equal(store.hadReadFailure, true);
 });
 
 test('contradiction: plausible travel speed is NOT flagged', () => {

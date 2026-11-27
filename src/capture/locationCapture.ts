@@ -14,7 +14,7 @@
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { store } from '../store';
-import { getCaptureState, isCaptureActive } from './captureState';
+import { getCaptureState, isCaptureActive, isLoaded, loadCaptureState } from './captureState';
 import { syncControlNotification } from './notificationControl';
 
 export const LOCATION_TASK = 'lifecache-location-updates';
@@ -67,16 +67,26 @@ TaskManager.defineTask(LOCATION_TASK, async ({ data, error }) => {
   // [LC-LOC] lines separate scheduler delivery, consent gate and save result.
   console.warn(`[LC-LOC] task fired error=${error ? String((error as unknown as { message?: string }).message) : 'none'}`);
   if (error) return;
+  // Headless safety: when the OS starts the process to deliver updates (app
+  // killed, boot restart), no React effect has ever run, so persisted consent
+  // and records exist on disk only. Load BOTH before any gate check or write:
+  // gating on the in-memory defaults would silently drop every fix, and
+  // writing to an unloaded store would clobber the user's records.
+  if (!isLoaded()) await loadCaptureState();
+  if (!store.isReady) await store.load(() => []); // never seed demo data headless
   // Consent/pause is re-checked on every event: a task event can land just
   // after the user paused, and it must not write.
   const active = isCaptureActive('location');
   const { locations } = (data ?? {}) as { locations?: Location.LocationObject[] };
   console.warn(`[LC-LOC] events=${locations?.length ?? 0} captureActive=${active}`);
   if (!active) return;
-  const loc = locations?.[0];
-  if (!loc) return;
-  if (!(await saveLocation(loc))) return;
-  await syncControlNotification();
+  // Save EVERY fix in the delivery: Android batches multiple fixes into one
+  // task event, and dropping all but the first silently loses movement.
+  let savedAny = false;
+  for (const loc of locations ?? []) {
+    if (await saveLocation(loc)) savedAny = true;
+  }
+  if (savedAny) await syncControlNotification();
 });
 
 export async function hasLocationPermission(): Promise<boolean> {
