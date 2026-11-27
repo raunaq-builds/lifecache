@@ -167,7 +167,7 @@ AITEXTEOF
 }
 
 say "install OLD baseline (v1.1.6) first"
-if adb install -r old.apk; then pass "baseline v1.1.6 installed"; else fail "baseline install"; exit 1; fi
+if adb install -r old.apk; then pass "baseline installed"; echo "BASELINE: $(adb shell dumpsys package "$PKG" | grep -E "versionName|versionCode" | tr -s " " | tr "\n" " ")" | tee -a "$RES"; else fail "baseline install"; exit 1; fi
 adb shell dumpsys package "$PKG" | grep -E "versionName|versionCode" | head -2 | tee -a "$RES"
 say "seed synthetic media"
 printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' | base64 -d > seed.png
@@ -296,7 +296,7 @@ fg
 if tap_scroll "Seeded photo smoke"; then sleep 3; shot u04_photo_detail.png; if has "Photo" ; then pass "photo record opens after update"; fi; else fail "photo record after update"; fi
 dump
 # photo attachment actually still readable: its image node/description present
-if grep -qiE "image|photo|lifecache-seed" "$OUT/ui.xml"; then pass "photo attachment node present after update"; else fail "photo attachment node after update"; fi
+if grep -qiE "image|photo|lifecache-seed" "$OUT/ui.xml"; then echo "NOTE: photo node matched after update (not proof unless a photo record was created on the baseline)" | tee -a "$RES"; else fail "photo attachment node after update"; fi
 tap "Close" || adb shell input keyevent KEYCODE_BACK
 sleep 2
 say "UPGRADE: capture stays OFF until opted in"
