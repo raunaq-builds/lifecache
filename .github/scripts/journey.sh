@@ -78,10 +78,14 @@ rec_count(){
 }
 
 anr_guard(){
-  # Emulator system apps occasionally ANR ("Quickstep isn't responding").
-  # Prefer Wait; never "Close app".
-  if has "isn't responding"; then
-    echo "ANR dialog seen; tapping Wait"
+  # ONLY the emulator launcher's ANR ("Quickstep isn't responding") may be
+  # dismissed with Wait. A LifeCache ANR is a real app defect: never masked.
+  if has "LifeCache isn't responding"; then
+    shot anr_lifecache.png
+    echo "LIFECACHE ANR DETECTED" | tee -a "$RES"
+  fi
+  if has "Quickstep isn't responding"; then
+    echo "launcher ANR dialog seen; tapping Wait"
     tap "Wait" && sleep 6
   fi
 }
@@ -382,6 +386,12 @@ N=$(grep -c "FATAL EXCEPTION" "$OUT/logcat.txt" 2>/dev/null || true)
 N=$(echo "$N" | head -1)
 echo "fatal exceptions: $N" | tee -a "$RES"
 if [ "$N" = "0" ]; then pass "no fatal exceptions"; else fail "fatal exceptions: $N"; fi
+
+say "app ANR check"
+ANR=$(grep -c "ANR in $PKG" "$OUT/logcat.txt" 2>/dev/null || true)
+ANR=$(echo "$ANR" | head -1)
+echo "lifecache ANRs in logcat: $ANR" | tee -a "$RES"
+if [ "$ANR" = "0" ] && ! grep -q "LIFECACHE ANR DETECTED" "$RES"; then pass "no app ANR"; else fail "app ANR detected"; fi
 
 say "React Native JS errors"
 RNERR=$(grep -cE "ReactNativeJS.*(Error|TypeError|ReferenceError|Unhandled)" "$OUT/logcat.txt" 2>/dev/null || true)
