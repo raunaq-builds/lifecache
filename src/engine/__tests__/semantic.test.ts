@@ -41,11 +41,28 @@ test('semantic: concept guard abstains when no record supports the asked concept
   assert.match(r.reason ?? '', /call/);
 });
 
-test('semantic: distance question sums only explicit km text and says so', () => {
+test('semantic: distance is reported (not summed) only when exactly one record states it', () => {
   const vecs = new Map(sig.map((s) => [s.id, unit(0)]));
   const r = semanticAnswer('How far did I drive in total?', sig, NOW, unit(0), vecs);
   assert.equal(r.mode, 'ranked');
-  assert.match(r.note ?? '', /582 km/);
+  assert.match(r.note ?? '', /reports 582 km/);
+  assert.match(r.note ?? '', /not a total calculated/);
+});
+
+test('semantic: several distance records (overlap or duplicates) never produce a total', () => {
+  const base = sig.find((s) => /582 km/.test(`${s.title} ${s.detail ?? ''}`))!;
+  const dup = [...sig, { ...base, id: 'dup-1', detail: 'Trip odometer: 582 km. Duplicate note.' }, { ...base, id: 'dup-2', title: 'Drove 200 km to Dehradun', detail: '' }];
+  const vecs = new Map(dup.map((s) => [s.id, unit(0)]));
+  const r = semanticAnswer('How far did I drive in total?', dup, NOW, unit(0), vecs);
+  assert.equal(r.mode, 'abstain');
+  assert.match(r.reason ?? '', /may overlap or be cumulative/);
+  assert.equal(r.note, undefined);
+});
+
+test('semantic: amount question does not pick an unrelated bill just because it has Rs', () => {
+  const vecs = new Map(sig.map((s) => [s.id, unit(0)]));
+  const r = semanticAnswer('How much did I spend on food?', sig, NOW, unit(0), vecs);
+  assert.ok(!r.shown.some((s) => /hotel bill/i.test(s.title)));
 });
 
 test('semantic: amount question only considers records that state an amount', () => {

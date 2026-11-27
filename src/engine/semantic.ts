@@ -113,14 +113,15 @@ export function semanticAnswer(
       return { mode: 'abstain', shown: [], scores: [], reason: `No record mentions "${w}" or anything like it.` };
     }
   }
-  // Deterministic sum from explicit "N km" fields only.
+  // Distance: never add distances. Report a stated figure only when exactly one record states one, and name it as reported.
   if (asksDistance(question) && /\b(total|how far|in all|odometer|distance)\b/i.test(question)) {
     const rs = pool.filter((s) => kmOf(s) !== undefined);
-    if (rs.length) {
-      const total = rs.reduce((a, s) => a + kmOf(s)!, 0);
-      return { mode: 'ranked', shown: rs.slice(0, 3), scores: rs.slice(0, 3).map(() => 1),
-        note: `Distance stated in ${rs.length} record${rs.length > 1 ? 's' : ''}: ${total} km in total (taken from the record text, not calculated from movement).` };
+    if (rs.length === 1) {
+      return { mode: 'ranked', shown: rs, scores: [1],
+        note: `This record reports ${kmOf(rs[0])} km. It is a figure written in the record, not a total calculated from your movement.` };
     }
+    return { mode: 'abstain', shown: [], scores: [],
+      reason: rs.length ? `${rs.length} records mention distances (they may overlap or be cumulative), so no total is given.` : 'No record states a distance.' };
   }
   const idfN = pool.length;
   const idf = (w: string) => Math.log(1 + idfN / (1 + rstems.filter((st) => groupOf(w).some((x) => st.has(x))).length));
@@ -139,6 +140,15 @@ export function semanticAnswer(
     .sort((a, b) => b.score - a.score);
   if (!sc.length) return { mode: 'abstain', shown: [], scores: [], reason: 'No record of the kind this question needs.' };
   const top = sc[0];
+  if (needAmt) {
+    const topical = qs.filter((w) => groupOf(w).length === 1 || !groupOf(w).includes('cost'));
+    const stT = rstems[pool.indexOf(top.s)];
+    let h = 0, t = 0;
+    for (const w of topical) { const wt = idf(w); t += wt; if (groupOf(w).some((g) => stT.has(g))) h += wt; }
+    if (t > 0 && h / t < LEX_COV) {
+      return { mode: 'abstain', shown: [], scores: [], reason: 'No record with an amount clearly matches what the question asks about.' };
+    }
+  }
   if (!(top.cos >= STRONG_COS || (top.cov >= LEX_COV && top.cos >= LEX_MIN_COS))) {
     return { mode: 'abstain', shown: [], scores: [], reason: 'No record supports an answer to this question.' };
   }
