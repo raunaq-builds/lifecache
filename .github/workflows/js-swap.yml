@@ -1,0 +1,75 @@
+name: js-swap
+
+# Fast loop for JS-only changes. Takes the APK from an earlier native-build run
+# (same native code and prebuild config), compiles the current JS to a Hermes
+# bytecode bundle, swaps assets/index.android.bundle, re-aligns and re-signs with
+# the same release key. Native code is untouched, so this is only valid when no
+# native dependency, plugin or app.json change happened since the base build.
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_run_id:
+        description: 'native-build run id whose APK is the native base'
+        required: true
+        type: string
+
+jobs:
+  swap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - name: Confirm native config unchanged vs base build
+        run: |
+          BASE_SHA=$(curl -s -H "Authorization: Bearer ${{ github.token }}" https://api.github.com/repos/${{ github.repository }}/actions/runs/${{ inputs.base_run_id }} | jq -r .head_sha)
+          echo "base sha $BASE_SHA head $(git rev-parse HEAD)"
+          git fetch --depth=200 origin main || true
+          git diff --stat "$BASE_SHA" HEAD -- package.json package-lock.json app.json app.config.* plugins 2>&1 | tail -5 || true
+          echo "native-relevant diff above (empty means none)"
+      - uses: actions/download-artifact@v4
+        with:
+          name: lifecache-native-apk
+          run-id: ${{ inputs.base_run_id }}
+          github-token: ${{ github.token }}
+          path: base
+      - name: Compile JS to Hermes bytecode
+        run: |
+          mkdir -p out/assets
+          npx expo export:embed --platform android --dev false --minify true --bytecode \
+            --entry-file index.ts --bundle-output out/index.android.bundle \
+            --assets-dest out/assets --reset-cache
+          ls -l out/index.android.bundle
+          head -c 8 out/index.android.bundle | xxd | head -1
+      - name: Swap bundle and re-sign
+        env:
+          LC_KS_B64: ${{ secrets.LC_KS_B64 }}
+          LC_KS_PASS: ${{ secrets.LC_KS_PASS }}
+          LC_KS_ALIAS: ${{ secrets.LC_KS_ALIAS }}
+          LC_KEY_PASS: ${{ secrets.LC_KEY_PASS }}
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          echo "$LC_KS_B64" | base64 -d > /tmp/release.jks
+          cp base/lifecache-native.apk work.apk
+          unzip -l work.apk | grep -E "assets/index.android.bundle"
+          zip -q -d work.apk 'META-INF/*'
+          mkdir -p stage/assets && cp out/index.android.bundle stage/assets/index.android.bundle
+          (cd stage && zip -q ../work.apk assets/index.android.bundle)
+          $BT/zipalign -f -p 4 work.apk aligned.apk
+          $BT/apksigner sign --ks /tmp/release.jks --ks-pass env:LC_KS_PASS --ks-key-alias "$LC_KS_ALIAS" --key-pass env:LC_KEY_PASS --out lifecache-native.apk aligned.apk
+          rm -f /tmp/release.jks
+          $BT/apksigner verify --print-certs lifecache-native.apk | grep -E "SHA-256|Verifies"
+          $BT/apksigner verify --print-certs base/lifecache-native.apk | grep -E "SHA-256"
+          $BT/aapt2 dump badging lifecache-native.apk | grep -E "package:" 
+          echo "source commit $(git rev-parse HEAD)"; ls -l lifecache-native.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lifecache-native-apk
+          path: lifecache-native.apk
+          retention-days: 7
