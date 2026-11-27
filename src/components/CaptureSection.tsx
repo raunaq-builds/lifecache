@@ -32,6 +32,7 @@ export function CaptureSection() {
   const [locPerm, setLocPerm] = useState(false);
   const [photoPerm, setPhotoPerm] = useState(false);
   const [locRunning, setLocRunning] = useState(false);
+  const lastRunLogged = React.useRef<boolean | null>(null);
   const [scanMsg, setScanMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [lastFix, setLastFix] = useState<number | null>(null);
@@ -53,7 +54,12 @@ export function CaptureSection() {
 
   const refreshPerms = async () => {
     setLocPerm(await hasLocationPermission().catch(() => false));
-    setLocRunning(await isLocationCaptureRunning().catch(() => false));
+    const run = await isLocationCaptureRunning().catch(() => false);
+    if (run !== lastRunLogged.current) {
+      lastRunLogged.current = run;
+      console.warn(`[LC-UI] location task running=${run} pauseAll=${getCaptureState().pauseAll}`);
+    }
+    setLocRunning(run);
     const mp = await MediaLibrary.getPermissionsAsync().catch(() => null);
     setPhotoPerm(!!mp?.granted);
   };

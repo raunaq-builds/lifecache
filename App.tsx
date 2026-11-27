@@ -78,8 +78,18 @@ export default function App() {
       await setupNotificationControl();
       const applyPause = async (v: boolean) => {
         setPauseAll(v);
-        await reconcileLocationCapture();
-        await reconcilePhotoScan();
+        try {
+          await reconcileLocationCapture();
+          console.warn(`[LC-NOTIF] applyPause(${v}) location reconciled`);
+        } catch (e) {
+          console.warn(`[LC-NOTIF] applyPause(${v}) location reconcile threw: ${String((e as Error)?.message)}`);
+        }
+        try {
+          await reconcilePhotoScan();
+          console.warn(`[LC-NOTIF] applyPause(${v}) photo reconciled`);
+        } catch (e) {
+          console.warn(`[LC-NOTIF] applyPause(${v}) photo reconcile threw: ${String((e as Error)?.message)}`);
+        }
       };
       sub = Notifications.addNotificationResponseReceivedListener((res) => {
         handleControlResponse(res, applyPause).then((action) => {

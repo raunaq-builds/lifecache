@@ -472,6 +472,16 @@ data_top
       sleep 4
     done
     if ! has "Status: PAUSED" && ! grep -qi "Capture paused" "$OUT/notif_after_resume.txt"; then pass "notification Resume button actually resumed capture"; else fail "notification Resume button actually resumed capture"; fi
+    # Post-resume stability: is the location service really still running 25 s and 90 s later?
+    for wait in 25 65; do
+      sleep $wait
+      adb shell dumpsys activity services app.lifecache.mobile 2>/dev/null | grep -iE "ServiceRecord|isForeground|foregroundServiceType" | head -6 > "$OUT/services_after_resume_${wait}.txt" || true
+      adb shell dumpsys notification --noredact 2>/dev/null | grep -i "app.lifecache" -A25 | grep -i "bigText\|android.text" > "$OUT/notif_after_resume_${wait}.txt" || true
+      tap "Timeline" && sleep 2; tap "Data" && sleep 3; data_top; dump
+      shot "r35d_after_resume_plus_${wait}.png"
+      echo "post-resume +${wait}s UI status: $(grep -o 'Status: [A-Z, ]*' "$OUT/ui.xml" | head -2 | tr '\n' ' ')" | tee -a "$RES"
+      echo "post-resume +${wait}s service records: $(wc -l < "$OUT/services_after_resume_${wait}.txt")" | tee -a "$RES"
+    done
   else
     shot r35_resume_miss.png
     fail "notification Resume button found"
