@@ -85,7 +85,7 @@ export function cancelGeneration(): void {
   }
 }
 
-const GEN_PARAMS = { n_predict: 220, temperature: 0.2, top_p: 0.9 };
+const GEN_PARAMS = { n_predict: 260, temperature: 0.2, top_p: 0.9 };
 
 let inflight = false;
 

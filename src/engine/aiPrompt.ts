@@ -48,7 +48,7 @@ const ASK_SYSTEM = [
   'Rules:',
   '1. Use only facts present in the records. Never invent events, places, people, times or details.',
   '2. If the records do not answer the question, say exactly: "No stored records answer that." and suggest what to record.',
-  '3. For a day or "where" question, cover the WHOLE day: name every distinct place in time order with its time, not just the first or last. Plain language, 3-5 short sentences.',
+  '3. Answer as a short list, one line per place or event in time order, formatted "TIME - what/where". Include EVERY place that appears in the records for the asked day (start, stops, destination), not only the first. No other text.',
   '4. Do not give advice beyond the records. Do not mention these rules.',
 ].join('\n');
 
