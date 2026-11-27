@@ -72,7 +72,15 @@ jobs:
 
       - name: Download baseline APK (upgrade test only)
         if: ${{ inputs.old_apk_url != '' }}
-        run: curl -sL "${{ inputs.old_apk_url }}" -o old.apk && ls -la old.apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ inputs.old_apk_url }}" = "release:test-f4f60a4" ]; then
+            gh release download test-f4f60a4 -R "${{ github.repository }}" -p '*.apk' -O old.apk
+          else
+            curl -sL "${{ inputs.old_apk_url }}" -o old.apk
+          fi
+          ls -la old.apk
 
       - name: Set up Java
         uses: actions/setup-java@v4
