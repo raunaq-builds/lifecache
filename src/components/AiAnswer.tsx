@@ -69,7 +69,7 @@ export function AiAnswer({
       ) : null}
       {phase === 'done' && result ? (
         <>
-          <Text style={styles.answer}>{result.text}</Text>
+          <Text style={styles.answer} testID="ai-answer-text">{result.text}</Text>
           <Text style={styles.meta}>
             {`${(result.ms / 1000).toFixed(1)}s · ${result.tokensPerSec > 0 ? `${result.tokensPerSec.toFixed(1)} tok/s · ` : ''}on this device`}
             {result.truncatedInput ? ` · model saw the ${result.recordCount} most relevant records` : ''}

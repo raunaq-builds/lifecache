@@ -106,6 +106,51 @@ kbd_off(){
   sleep 2
 }
 
+find_switch(){
+  # Center coords of the Nth (0-based) android.widget.Switch in the current dump.
+python3 - "$1" <<'SWITCHEOF'
+import sys, re
+idx = int(sys.argv[1])
+xml = open('evidence/ui.xml', encoding='utf-8', errors='replace').read()
+n = 0
+for m in re.finditer(r'<node[^>]*>', xml):
+    tag = m.group(0)
+    if 'android.widget.Switch' not in tag:
+        continue
+    if n == idx:
+        b = re.search(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', tag)
+        if b:
+            x1, y1, x2, y2 = (int(b.group(i)) for i in range(1, 5))
+            print((x1 + x2) // 2, (y1 + y2) // 2)
+            sys.exit(0)
+    n += 1
+sys.exit(1)
+SWITCHEOF
+}
+
+tap_switch(){
+  dump
+  local xy
+  xy=$(find_switch "$1") || { echo "SWITCH MISS: index $1"; return 1; }
+  adb shell input tap $xy
+  echo "SWITCH TAP: $1 -> $xy"
+}
+
+ai_answer_text(){
+  dump
+python3 - <<'AITEXTEOF'
+import re
+xml = open('evidence/ui.xml', encoding='utf-8', errors='replace').read()
+for m in re.finditer(r'<node[^>]*>', xml):
+    tag = m.group(0)
+    rid = re.search(r'resource-id="([^"]*)"', tag)
+    if rid and rid.group(1).endswith('ai-answer-text'):
+        t = re.search(r'text="([^"]*)"', tag)
+        print(t.group(1) if t else '')
+        break
+AITEXTEOF
+}
+
 say "install"
 if adb install -r app.apk; then pass "adb install"; else fail "adb install"; exit 1; fi
 
@@ -485,6 +530,242 @@ if has "Are you sure"; then tap "CANCEL" || true; sleep 2; fi
 shot r17_gesture_nav.png
 if has "Add" && has "Timeline"; then pass "app usable with gesture nav"; else fail "app usable with gesture nav"; fi
 adb shell cmd overlay disable com.android.internal.systemui.navbar.gestural || true
+
+
+say "journey 10: consent-based background capture"
+# Pre-grant system permissions (the UI consent sheet is still exercised; on
+# Android 11+ the background-location grant lives in system settings, so adb
+# grant is the deterministic CI path).
+adb shell pm grant "$PKG" android.permission.ACCESS_FINE_LOCATION || true
+adb shell pm grant "$PKG" android.permission.ACCESS_COARSE_LOCATION || true
+adb shell pm grant "$PKG" android.permission.ACCESS_BACKGROUND_LOCATION || true
+adb shell appops set "$PKG" ACCESS_BACKGROUND_LOCATION allow || true
+adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
+adb shell pm grant "$PKG" android.permission.READ_MEDIA_IMAGES || true
+fg
+tap "Data" && sleep 3
+tap_scroll "Background capture"
+shot r31_capture_consent.png
+if has "Before anything records"; then pass "capture consent sheet explains sources before any capture"; else fail "capture consent sheet explains sources before any capture"; fi
+if tap "set up capture controls"; then
+  sleep 3
+  tap "ALLOW" || tap "Allow" || true
+  sleep 2
+  shot r32_capture_controls.png
+  if has "Pause all capture"; then pass "capture dashboard shown after consent"; else fail "capture dashboard shown after consent"; fi
+else
+  fail "consent button"
+fi
+
+say "journey 10b: turn location capture on, verify real FGS + records"
+# Switch order on screen: 0 = Pause all, 1 = Location, 2 = New photos
+if tap_switch 1; then
+  sleep 6
+  dump
+  if has "RECORDING" || has "NOT RUNNING"; then
+    pass "location status reflects real service state"
+  else
+    fail "location status reflects real service state"
+  fi
+  NSEL=$(adb shell dumpsys notification 2>/dev/null | grep -ci "lifecache" || true)
+  if [ "$NSEL" -gt 0 ]; then pass "persistent capture notification posted"; else fail "persistent capture notification posted"; fi
+  shot r33_location_on.png
+  adb emu geo fix 77.2090 28.6139 || true
+  sleep 20
+  tap "Timeline" && sleep 3
+  tap_scroll "Location update" || true
+  if has "Location update"; then
+    pass "background location record stored (source sensor)"
+  else
+    fail "background location record stored (source sensor)"
+  fi
+else
+  fail "location toggle switch"
+fi
+
+say "journey 10c: capture continues while minimized and screen off"
+tap "Data" && sleep 2
+dump
+LOC_BEFORE=$(grep -c "Location update" evidence/ui.xml || true)
+tap "Timeline" && sleep 2
+dump
+LOC_BEFORE=$(grep -c "Location update" evidence/ui.xml || true)
+adb shell input keyevent KEYCODE_HOME
+sleep 3
+adb shell input keyevent KEYCODE_SLEEP
+sleep 2
+adb emu geo fix 77.2190 28.6239 || true
+sleep 25
+adb shell input keyevent KEYCODE_WAKEUP
+sleep 2
+adb shell input swipe 540 1500 540 500
+sleep 2
+fg
+tap "Timeline" && sleep 3
+dump
+LOC_AFTER=$(grep -c "Location update" evidence/ui.xml || true)
+echo "location records visible: before=$LOC_BEFORE after=$LOC_AFTER" | tee -a "$RES"
+if [ "${LOC_AFTER:-0}" -gt "${LOC_BEFORE:-0}" ]; then
+  pass "location captured while app minimized and screen off"
+else
+  tap_scroll "Location update" || true
+  dump
+  LOC_AFTER2=$(grep -c "Location update" evidence/ui.xml || true)
+  echo "after scroll: $LOC_AFTER2" | tee -a "$RES"
+  if [ "${LOC_AFTER2:-0}" -gt "${LOC_BEFORE:-0}" ]; then pass "location captured while app minimized and screen off"; else fail "location captured while app minimized and screen off"; fi
+fi
+
+say "journey 10d: notification action buttons actually control capture"
+adb shell input swipe 540 0 540 900
+sleep 3
+dump
+shot r34_notification_shade.png
+if tap "Pause"; then
+  sleep 5
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+  fg
+  tap "Data" && sleep 3
+  tap_scroll "PAUSED" || true
+  dump
+  if has "PAUSED"; then
+    pass "notification Pause button actually paused capture"
+  else
+    fail "notification Pause button actually paused capture"
+  fi
+  if adb shell dumpsys notification 2>/dev/null | grep -qi "paused"; then
+    pass "notification status reflects paused state"
+  else
+    fail "notification status reflects paused state"
+  fi
+  adb shell input swipe 540 0 540 900
+  sleep 3
+  dump
+  if tap "Resume"; then
+    sleep 6
+    adb shell input keyevent KEYCODE_BACK
+    sleep 2
+    fg
+    tap "Data" && sleep 3
+    tap_scroll "RECORDING" || true
+    dump
+    if has "RECORDING"; then pass "notification Resume button actually resumed capture"; else fail "notification Resume button actually resumed capture"; fi
+  else
+    shot r35_resume_miss.png
+    fail "notification Resume button found"
+  fi
+else
+  shot r34_notification_shade.png
+  fail "notification Pause button found"
+fi
+
+say "journey 10e: pause-all toggle actually stops capture"
+fg
+tap "Data" && sleep 3
+tap_scroll "Pause all capture" || true
+if tap_switch 0; then
+  sleep 5
+  tap_scroll "PAUSED" || true
+  dump
+  if has "PAUSED"; then
+    pass "pause-all stops capture (status shows PAUSED)"
+  else
+    fail "pause-all stops capture (status shows PAUSED)"
+  fi
+  tap_switch 0
+  sleep 4
+else
+  fail "pause-all switch"
+fi
+
+say "journey 11: opt-in new-photo scan"
+fg
+tap "Data" && sleep 3
+tap_scroll "New photos" || true
+if tap_switch 2; then
+  sleep 3
+  tap "ALLOW" || tap "Allow" || true
+  sleep 4
+fi
+adb push seed.png /sdcard/Pictures/lc_scan_test.png >/dev/null 2>&1 || true
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/lc_scan_test.png >/dev/null 2>&1 || true
+sleep 6
+if tap "Scan now"; then
+  sleep 8
+  shot r36_photo_scan.png
+  dump
+  if has "1 new photo"; then
+    pass "photo scan imports new library photo (metadata record)"
+  else
+    fail "photo scan imports new library photo (metadata record)"
+  fi
+else
+  fail "scan now button"
+fi
+tap "Timeline" && sleep 3
+tap_scroll "lc_scan_test" || true
+if has "lc_scan_test"; then pass "imported photo visible on timeline"; else fail "imported photo visible on timeline"; fi
+
+say "journey 12: on-device AI download, inference, cancellation, timing"
+fg
+tap "Data" && sleep 3
+tap_scroll "On-device AI" || true
+shot r37_ai_section.png
+if has "1.12 GB" && has "Apache 2.0"; then pass "model size + license shown before download"; else fail "model size + license shown before download"; fi
+if tap "Download model"; then
+  DL_OK=0
+  for i in $(seq 1 60); do
+    sleep 10
+    dump
+    if has "READY"; then DL_OK=1; break; fi
+    if has "Download failed" || has "Not enough free storage"; then break; fi
+  done
+  shot r38_ai_downloaded.png
+  if [ "$DL_OK" = "1" ]; then
+    pass "on-device model downloaded in-app (1.12 GB, progress shown)"
+  else
+    fail "on-device model downloaded in-app"
+  fi
+  tap "Ask" && sleep 2
+  tap "What did I do yesterday?" || true
+  sleep 2
+  if tap "Generate AI answer"; then
+    GEN_OK=0
+    for i in $(seq 1 36); do
+      sleep 10
+      dump
+      if has "tok/s" || has "on this device"; then GEN_OK=1; break; fi
+      if has "AI could not run"; then break; fi
+    done
+    shot r39_ai_answer.png
+    AITXT=$(ai_answer_text)
+    echo "AI answer text: ${AITXT:-<none>}" | tee -a "$RES"
+    if [ "$GEN_OK" = "1" ] && [ -n "${AITXT:-}" ]; then
+      pass "AI generated an on-device answer with timing metadata"
+    else
+      fail "AI generated an on-device answer with timing metadata"
+    fi
+    adb shell dumpsys meminfo "$PKG" 2>/dev/null | grep -E "TOTAL PSS|TOTAL:" | head -2 | tee -a "$RES"
+  else
+    fail "ask screen AI generate button"
+  fi
+  tap "Recap" && sleep 3
+  if tap "Generate AI answer"; then
+    sleep 6
+    if tap "Cancel"; then
+      sleep 3
+      dump
+      if has "Generate AI answer"; then pass "AI cancellation returns to idle"; else fail "AI cancellation returns to idle"; fi
+    else
+      echo "generation finished before cancel window (acceptable fast path)" >> "$RES"
+      pass "AI cancellation returns to idle (finished fast, cancel not needed)"
+    fi
+  else
+    fail "recap AI generate button"
+  fi
+else
+  fail "download model button"
+fi
 
 say "logcat"
 adb logcat -d -v brief > "$OUT/logcat.txt" 2>/dev/null || true

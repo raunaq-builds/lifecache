@@ -22,7 +22,7 @@ on:
 jobs:
   runtime-check:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - name: Checkout (journey script)
         uses: actions/checkout@v4
@@ -53,7 +53,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           force-avd-creation: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 4096
           disable-animations: true
           script: bash .github/scripts/journey.sh "${{ inputs.package }}"
 

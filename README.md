@@ -91,11 +91,29 @@ feature is visible immediately. Reset or clear it from the Data tab.
 
 ## Honest limits
 
-- Recap and answers are deterministic logic over stored records, not an
-  AI model.
-- Automatic capture (photo library, GPS trail, usage stats) needs the
-  installed app with Android permissions; this build records what you
-  enter or import.
+- **On-device AI (v1.2.0):** Ask and Recap can run a real language model
+  fully on the device: Qwen2.5-1.5B-Instruct (Q4_K_M GGUF, 1.12 GB,
+  Apache 2.0, downloaded on demand from the official Qwen HuggingFace
+  repo - nothing is bundled in the APK and it can be deleted any time).
+  AI answers are generated only from the records passed to the model and
+  are labeled "AI (on-device)"; the deterministic rules engine remains
+  the labeled fallback. Quality is that of a small model: good at
+  restating its records, not a general assistant. Generation speed and
+  memory use depend on the phone; low-RAM devices may fail to load the
+  model, in which case the app falls back to rules and says so.
+- **Background capture (v1.2.0):** location recording and new-photo
+  import run only after in-app consent plus the matching Android system
+  permissions, with per-source toggles and a pause-all that actually
+  stops the background tasks. While capture is active a persistent
+  notification shows the real status with Pause / Resume / Open controls.
+  Background operation is best-effort: Android battery savers and some
+  OEM skins can stop the service, and the app shows the stopped state
+  instead of pretending. Auto-restart after reboot is attempted but not
+  guaranteed. Continuous mic/camera capture is not implemented in this
+  milestone.
+- Photo scan imports new photos' metadata (name, time, GPS when present)
+  as records labeled source "sensor"; the image files stay in the
+  library. Background re-scan cadence is decided by the OS.
 - Verified on an Android emulator, not a physical device. Voice notes use
   the emulator's virtual mic: the record/attach/playback path is proven,
   real-world audio quality is not. Gesture navigation is verified via the
@@ -108,12 +126,12 @@ feature is visible immediately. Reset or clear it from the Data tab.
   export restores the record fields and reports how many attachment
   references were skipped.
 - The app never uploads records to a server: there is no account, no
-  backend, no analytics. Android cloud backup is disabled in the manifest
-  (`allowBackup=false`). Deliberate actions share selected data as
-  indicated: export copies records-only JSON to the clipboard, and opening
-  an attachment hands that one file to a viewer app you choose. OS-level
-  device migration tools that copy whole apps between phones are outside
-  the app's control.
+  backend, no analytics, and the AI model runs locally. Android cloud
+  backup is disabled in the manifest (`allowBackup=false`). Deliberate
+  actions share selected data as indicated: export copies records-only
+  JSON to the clipboard, and opening an attachment hands that one file to
+  a viewer app you choose. OS-level device migration tools that copy
+  whole apps between phones are outside the app's control.
 
 ## AI tooling disclosure
 
