@@ -32,12 +32,14 @@ try:
 except OSError:
     sys.exit(1)
 best = None
+exact = None
 for m in re.finditer(r'<node[^>]*>', xml):
     tag = m.group(0)
     def attr(n, tag=tag):
         mm = re.search(n + r'="([^"]*)"', tag)
         return mm.group(1) if mm else ''
     hay = (attr('text') + ' ' + attr('content-desc')).lower()
+    is_exact = attr('text').lower() == target or attr('content-desc').lower() == target
     if target in hay:
         b = re.search(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', attr('bounds'))
         if b:
@@ -45,8 +47,11 @@ for m in re.finditer(r'<node[^>]*>', xml):
             area = (x2 - x1) * (y2 - y1)
             if area <= 0:
                 continue
+            if is_exact and (exact is None or area < exact[0]):
+                exact = (area, (x1 + x2) // 2, (y1 + y2) // 2)
             if best is None or area < best[0]:
                 best = (area, (x1 + x2) // 2, (y1 + y2) // 2)
+best = exact or best
 if best:
     print(best[1], best[2])
     sys.exit(0)
@@ -70,6 +75,15 @@ has(){
 rec_count(){
   dump
   grep -o '[0-9]\+ records' "$OUT/ui.xml" | head -1 | grep -o '[0-9]\+'
+}
+
+anr_guard(){
+  # Emulator system apps occasionally ANR ("Quickstep isn't responding").
+  # Prefer Wait; never "Close app".
+  if has "isn't responding"; then
+    echo "ANR dialog seen; tapping Wait"
+    tap "Wait" && sleep 6
+  fi
 }
 
 tap_scroll(){
@@ -122,6 +136,7 @@ ACT=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MA
 echo "launcher: $ACT"
 adb shell am start -n "$ACT" || fail "am start"
 sleep 18
+anr_guard
 shot r01_first_launch.png
 tap "Got it" && sleep 3
 shot r02_timeline.png
@@ -131,6 +146,7 @@ echo "baseline record count: $C0"
 fg(){
   adb shell am start -n "$ACT" >/dev/null 2>&1
   sleep 4
+  anr_guard
 }
 
 say "journey 1: photo record with seeded image"
