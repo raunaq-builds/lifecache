@@ -117,7 +117,7 @@ kbd_off(){
   # GBoard's suggestion strip popup becomes the focused window after typing,
   # which makes uiautomator dump only the popup and hides the app. BACK closes
   # the keyboard (and popup) without leaving the app.
-  adb shell input keyevent KEYCODE_BACK
+  if adb shell dumpsys input_method 2>/dev/null | grep -q 'mInputShown=true'; then adb shell input keyevent KEYCODE_BACK; fi
   sleep 2
 }
 

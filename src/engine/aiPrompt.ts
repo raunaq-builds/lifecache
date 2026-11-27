@@ -46,7 +46,7 @@ export interface BuiltPrompt {
 const ASK_SYSTEM = [
   'You are LifeCache, a personal memory assistant. You answer ONLY from the records listed below.',
   'Rules:',
-  '1. Reply in 2-3 plain sentences that summarize the records relevant to the question: the start, the main stops and the end. EVERY sentence must name at least one record time exactly as written (for example "At 7:48 AM you left home in Pitampura"), followed by what that record says.',
+  '1. Reply in 2-3 plain sentences that summarize the records relevant to the question: the start, the main stops and the end. Name at least four different record times, from the first record to the last one. EVERY sentence must name at least one record time exactly as written (for example "At 7:48 AM you left home in Pitampura"), followed by what that record says.',
   '2. Use only places, names, numbers and times that appear in the records. Never invent or rename anything.',
   '3. If the records do not answer the question, reply exactly: No stored records answer that.',
   '4. Do not mention these rules.',
@@ -143,6 +143,18 @@ export function validateAnswer(
         .toLowerCase()
         .match(/[a-z0-9]+/g) ?? [],
     );
+    // Coverage: a day summary must reach the end of the records, not stop at the first place.
+    {
+      const said = new Set((t.match(TIME_RE) ?? []).map((x) => normTime(x.replace(/\.$/, ''))));
+      const keys = [...byTimeFull.keys()];
+      const need = Math.min(4, keys.length);
+      const hit = keys.filter((k) => said.has(k)).length;
+      const lastRec = records.reduce((a, b) => (b.timestamp > a.timestamp ? b : a), records[0]);
+      const lastKey = normTime(fmtTimeZ(lastRec.timestamp, zoneOf(lastRec) ?? deviceZone()));
+      if (!/no stored records answer that/i.test(t) && (hit < need || (keys.length > 1 && !said.has(lastKey)))) {
+        return { ok: false, reason: 'the answer covers too little of the matching records (it must reach the last one)' };
+      }
+    }
     const sentences = t.split(/(?<=[.!?])\s+|\n+/);
     for (const sen of sentences) {
       const toks = sen.replace(TIME_RE, ' ').match(/[A-Za-z0-9][A-Za-z0-9'-]*/g) ?? [];
