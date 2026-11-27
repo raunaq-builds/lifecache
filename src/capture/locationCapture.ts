@@ -108,7 +108,7 @@ export async function isLocationCaptureRunning(): Promise<boolean> {
 export async function startLocationCapture(): Promise<boolean> {
   if (!isCaptureActive('location')) return false;
   if (!(await hasLocationPermission())) return false;
-  await Location.startLocationUpdatesAsync(LOCATION_TASK, {
+  try { await Location.startLocationUpdatesAsync(LOCATION_TASK, {
     // High uses GPS where available; Balanced relies on network/wifi fixes
     // and delivered nothing on a device without them. Costs more battery.
     accuracy: Location.Accuracy.High,
@@ -122,7 +122,11 @@ export async function startLocationCapture(): Promise<boolean> {
       notificationBody: 'Location capture started (best effort)',
       notificationColor: '#6EE7B7',
     },
-  });
+  }); } catch (e) {
+    const er = e as { message?: string; code?: string; cause?: unknown };
+    console.warn(`[LC-LOC] start rejected: code=${er?.code} msg=${er?.message} cause=${String(er?.cause)}`);
+    throw e;
+  }
   await syncControlNotification();
   // First fix right after the user turns capture on: records one position now
   // instead of waiting for the OS schedule, and logs whether the provider

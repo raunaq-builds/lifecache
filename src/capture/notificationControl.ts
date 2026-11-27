@@ -14,7 +14,7 @@
  *   on some OEM skins, and the app never claims otherwise.
  */
 import * as Notifications from 'expo-notifications';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { getCaptureState, setPauseAll, isCaptureActive } from './captureState';
 import { store } from '../store';
 
@@ -39,7 +39,7 @@ export async function setupNotificationControl(): Promise<void> {
   }).catch(() => {});
   await Notifications.setNotificationCategoryAsync(CONTROL_CATEGORY, [
     { identifier: ACTION_PAUSE, buttonTitle: 'Pause', options: { opensAppToForeground: false } },
-    { identifier: ACTION_RESUME, buttonTitle: 'Resume', options: { opensAppToForeground: false } },
+    { identifier: ACTION_RESUME, buttonTitle: 'Resume (opens app)', options: { opensAppToForeground: true } },
     { identifier: ACTION_OPEN, buttonTitle: 'Open', options: { opensAppToForeground: true } },
   ]).catch(() => {});
 }
@@ -54,7 +54,19 @@ async function actuallyRunning(): Promise<boolean> {
   }
 }
 
+/** Android only lets a location foreground service start from a foreground app. */
+function waitForeground(ms: number): Promise<void> {
+  if (AppState.currentState === 'active') return Promise.resolve();
+  return new Promise((res) => {
+    const t = setTimeout(() => { sub.remove(); res(); }, ms);
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') { clearTimeout(t); sub.remove(); res(); }
+    });
+  });
+}
+
 let resuming = false;
+let resumeFailed = false;
 
 export async function syncControlNotification(): Promise<void> {
   if (Platform.OS === 'web') return;
@@ -66,7 +78,9 @@ export async function syncControlNotification(): Promise<void> {
     return;
   }
   const body = s.pauseAll
-    ? 'Capture paused — tap Resume to continue'
+    ? resumeFailed
+      ? 'Could not resume in the background. Open LifeCache to resume.'
+      : 'Capture paused — tap Resume to continue'
     : [
         locActive ? (hasSavedFix() ? 'Location on' : resuming ? 'Resuming, waiting for first location fix' : 'Location started, no fix saved yet') : 'Location off',
         photosActive ? 'Photo scan on' : null,
@@ -111,15 +125,26 @@ export async function handleControlResponse(
     // for its first fix can take many seconds and must not leave "paused" on screen.
     setPauseAll(false);
     resuming = true;
+    resumeFailed = false;
     try {
       await syncControlNotification();
+      await waitForeground(8000);
+      console.warn(`[LC-NOTIF] resume: app state ${AppState.currentState}`);
       await applyPause(false);
     } finally {
       resuming = false;
     }
-    console.warn('[LC-NOTIF] resume applied');
+    // Never claim a resume that did not start the service.
+    if (isCaptureActive('location') && !(await actuallyRunning())) {
+      resumeFailed = true;
+      await applyPause(true);
+      console.warn('[LC-NOTIF] resume FAILED: service did not start, back to paused');
+    } else {
+      console.warn('[LC-NOTIF] resume applied, service running');
+    }
     await syncControlNotification();
-    return 'resume';
+    resumeFailed = false;
+    return 'open';
   }
   return 'open'; // body tap or Open button: caller navigates
 }

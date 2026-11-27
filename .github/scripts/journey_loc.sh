@@ -451,12 +451,13 @@ data_top
   sleep 3
   dump
   for k in 1 2 3; do
-    if grep -q 'text="Resume"' "$OUT/ui.xml"; then break; fi
+    if grep -q 'text="Resume' "$OUT/ui.xml"; then break; fi
     tap "Expand" || true
     sleep 2; dump
   done
   shot r35c_shade_before_resume.png
-  if grep -q 'text="Resume"' "$OUT/ui.xml" && tap "Resume"; then
+  if grep -q 'text="Resume' "$OUT/ui.xml" && tap "Resume"; then
+    inject_loc 77.3000 28.7000
     adb shell log -p i -t LCTEST resume-tapped
     sleep 6
     adb shell input keyevent KEYCODE_BACK
@@ -471,7 +472,10 @@ data_top
       if ! grep -qi "Capture paused" "$OUT/notif_after_resume.txt"; then break; fi
       sleep 4
     done
-    if ! has "Status: PAUSED" && ! grep -qi "Capture paused" "$OUT/notif_after_resume.txt"; then pass "notification Resume button actually resumed capture"; else fail "notification Resume button actually resumed capture"; fi
+    if ! has "Status: PAUSED" && ! has "Status: NOT RUNNING" && ! grep -qi "Capture paused" "$OUT/notif_after_resume.txt"; then pass "notification Resume button actually resumed capture (Data screen not PAUSED/NOT RUNNING)"; else fail "notification Resume button actually resumed capture (Data screen status: $(grep -o 'Status: [A-Z, ]*' "$OUT/ui.xml" | head -1))"; fi
+    sleep 12
+    adb logcat -d 2>/dev/null | sed -n '/resume-tapped/,$p' > "$OUT/after_resume_log.txt"
+    if grep -q "LC-LOC\] started" "$OUT/after_resume_log.txt" && grep -q "LocationTaskService" <(adb shell dumpsys activity services app.lifecache.mobile 2>/dev/null) && grep -q "saved lat=28.7" "$OUT/after_resume_log.txt"; then pass "Resume: service started (log + ServiceRecord) and a NEW fix (28.70,77.30) saved after the tap"; else fail "Resume: service started and new fix saved after tap ($(grep -c 'resume FAILED' "$OUT/after_resume_log.txt") failed-resume logs)"; fi
     # Post-resume stability: is the location service really still running 25 s and 90 s later?
     for wait in 25 65; do
       sleep $wait
