@@ -162,7 +162,12 @@ export function CaptureSection() {
           <>
             <View style={styles.row}>
               <Text style={styles.name}>Pause all capture</Text>
-              <Switch value={state.pauseAll} onValueChange={applyPause} />
+              <Switch
+                accessibilityLabel="Pause all capture"
+                accessibilityState={{ checked: state.pauseAll }}
+                value={state.pauseAll}
+                onValueChange={applyPause}
+              />
             </View>
 
             <View style={styles.divider} />
@@ -182,6 +187,8 @@ export function CaptureSection() {
                   filled={locRunning && state.sources.location && !state.pauseAll}
                 />
                 <Switch
+                  accessibilityLabel="Location capture"
+                  accessibilityState={{ checked: state.sources.location }}
                   value={state.sources.location}
                   disabled={busy || state.pauseAll}
                   onValueChange={toggleLocation}
@@ -210,6 +217,8 @@ export function CaptureSection() {
                   filled={state.sources.photos && !state.pauseAll}
                 />
                 <Switch
+                  accessibilityLabel="New photos capture"
+                  accessibilityState={{ checked: state.sources.photos }}
                   value={state.sources.photos}
                   disabled={busy || state.pauseAll}
                   onValueChange={togglePhotos}

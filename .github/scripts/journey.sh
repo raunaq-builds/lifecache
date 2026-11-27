@@ -577,8 +577,8 @@ fg
 tap "Data" && sleep 3
 tap_scroll "Background capture"
 shot r31_capture_consent.png
-if has "Before anything records"; then pass "capture consent sheet explains sources before any capture"; else fail "capture consent sheet explains sources before any capture"; fi
-if tap "set up capture controls"; then
+if has "Before anything records"; then pass "capture consent sheet explains sources before any capture"; elif has "Pause all capture"; then echo "NOTE: dashboard already shown (consent previously given in this install); consent sheet not exercised, counted as FAIL"; fail "capture consent sheet explains sources before any capture"; else fail "capture consent sheet explains sources before any capture"; fi
+if has "Pause all capture"; then echo "consent step skipped: dashboard already visible"; elif tap "set up capture controls"; then
   sleep 3
   tap "ALLOW" || tap "Allow" || true
   sleep 2
