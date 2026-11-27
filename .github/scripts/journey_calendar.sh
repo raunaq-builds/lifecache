@@ -4,6 +4,8 @@
 # (photo attach, voice record, playback, persistence across restart, mic deny
 # path), then captures screenshots, logcat and a PASS/FAIL summary.
 set -u
+# Bound every adb call: one hung call must not stall the whole job.
+adb(){ timeout 90 "$(command -v adb)" "$@"; }
 PKG="${1:?package name required}"
 OUT=evidence
 mkdir -p "$OUT"

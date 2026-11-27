@@ -98,7 +98,7 @@ jobs:
           force-avd-creation: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 4096
           disable-animations: true
-          script: bash .github/scripts/${{ inputs.script }} "${{ inputs.package }}"
+          script: timeout 1500 bash .github/scripts/${{ inputs.script }} "${{ inputs.package }}"
 
       - name: Upload runtime evidence
         if: always()
