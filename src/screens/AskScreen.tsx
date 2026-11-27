@@ -12,6 +12,7 @@ import { Signal } from '../types';
 import { theme } from '../theme';
 import { answerQuery, QueryAnswer } from '../engine/query';
 import { Card, Chip, SectionLabel, Badge } from '../components/ui';
+import { isSampleSignal } from '../data/demoSeed';
 import { SignalRow } from '../components/SignalRow';
 import { AiAnswer } from '../components/AiAnswer';
 import { isModelReady, generateAskAnswer } from '../ai/aiEngine';
@@ -104,7 +105,12 @@ export function AskScreen({
       {answer ? (
         <View>
           <SectionLabel>{asked}</SectionLabel>
-          {aiRun ? <AiAnswer key={`${asked}-${answer.matched.length}`} run={aiRun} recordHint={answer.matched.length} /> : null}
+          {answer.matched.some(isSampleSignal) ? (
+            <Text style={{ color: theme.inferred, fontSize: 12, marginBottom: 8 }}>
+              SAMPLE DATA: {answer.matched.filter(isSampleSignal).length} of {answer.matched.length} matched records are the built-in sample journey, not your own captures.
+            </Text>
+          ) : null}
+          {aiRun ? <AiAnswer key={`${asked}-${answer.matched.length}`} run={aiRun} recordHint={answer.matched.length} sampleHint={answer.matched.filter(isSampleSignal).length} /> : null}
           <View style={styles.answerHead}>
             <Text style={styles.answerDate}>{answer.dateLabel}</Text>
             <Text style={styles.answerHeadline}>{answer.headline}</Text>

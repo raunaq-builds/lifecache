@@ -3,7 +3,8 @@ import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { Signal, SIGNAL_META } from '../types';
 import { theme } from '../theme';
 import { deviceZone, fmtTimeZ, zoneOf, zoneShort, dayKeyInZone } from '../engine/tz';
-import { SourceBadge, ConfidenceBar } from './ui';
+import { SourceBadge, ConfidenceBar, Badge } from './ui';
+import { isSampleSignal } from '../data/demoSeed';
 
 export function SignalRow({
   signal,
@@ -47,6 +48,7 @@ export function SignalRow({
             })()}
           </Text>
           <SourceBadge inferred={inferred} />
+          {isSampleSignal(signal) ? <Badge label="SAMPLE" color={theme.textDim} /> : null}
         </View>
         <Text style={styles.title} numberOfLines={compact ? 1 : 2}>
           {signal.title}

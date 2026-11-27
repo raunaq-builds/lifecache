@@ -55,6 +55,9 @@ const SPECS: SeedSpec[] = [
   { type: 'location', at: '2026-11-22T17:55:00', title: 'Reached home', place: 'Pitampura, Delhi', lat: 28.6969, lon: 77.1380, detail: 'Trip odometer: 582 km.' },
 ];
 
+/** Seeded sample records carry ids starting with demo-; real captures never do. */
+export const isSampleSignal = (s: { id: string }): boolean => s.id.startsWith('demo-');
+
 export function demoSignals(): Signal[] {
   const now = Date.now();
   return SPECS.map((s, i) => ({

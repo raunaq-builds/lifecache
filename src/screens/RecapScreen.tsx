@@ -5,6 +5,7 @@ import { theme } from '../theme';
 import { buildDayRecap, daysWithSignals, DayRef } from '../engine/recap';
 import { dayStartInZone, deviceZone, fmtDateLabelZ, zoneShort } from '../engine/tz';
 import { Card, Chip, SectionLabel, Badge } from '../components/ui';
+import { isSampleSignal } from '../data/demoSeed';
 import { SignalRow } from '../components/SignalRow';
 import { AiAnswer } from '../components/AiAnswer';
 import { isModelReady, generateRecap } from '../ai/aiEngine';
@@ -64,11 +65,17 @@ export function RecapScreen({
         </View>
       </View>
 
+      {evidence.some(isSampleSignal) ? (
+        <Text style={{ color: theme.inferred, fontSize: 12, marginBottom: 8 }}>
+          SAMPLE DATA: {evidence.filter(isSampleSignal).length} of {evidence.length} evidence records this day are the built-in sample journey, not your own captures.
+        </Text>
+      ) : null}
       {aiReady && evidence.length > 0 ? (
         <AiAnswer
           key={`${day.tz}-${day.anchor}`}
           run={() => generateRecap(dayLabel, evidence, Date.now())}
           recordHint={evidence.length}
+          sampleHint={evidence.filter(isSampleSignal).length}
         />
       ) : null}
 
