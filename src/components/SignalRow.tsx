@@ -57,7 +57,7 @@ export function SignalRow({
           <Text style={styles.place}>📍 {signal.place}</Text>
         ) : null}
         {signal.detail && !compact ? (
-          <Text style={styles.detail} numberOfLines={2}>
+          <Text style={styles.detail} numberOfLines={inferred ? undefined : 2}>
             {signal.detail}
           </Text>
         ) : null}
