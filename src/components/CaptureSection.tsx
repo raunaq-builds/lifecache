@@ -152,7 +152,7 @@ export function CaptureSection() {
             <Text style={styles.body}>
               Honest limits: Android battery savers (especially on some phone brands) can stop
               background work; when that happens the status here and in the notification shows it.
-              Location updates arrive about every few minutes or ~100 m moved, on the OS schedule.
+              Location updates arrive about every few minutes or ~100 m moved, on the OS schedule. Location uses GPS (high accuracy), which uses more battery than low-power location; turn Location off or Pause to stop it.
             </Text>
             <Pressable style={styles.btn} onPress={giveConsent}>
               <Text style={styles.btnText}>I understand — set up capture controls</Text>

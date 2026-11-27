@@ -189,7 +189,8 @@ export function SettingsScreen({
           engine and say so. AI answers can be wrong; they are generated only
           from the records shown to the model.{'\n'}
           • Background capture is opt-in and off until you consent and turn on
-          a source (location, new photos). It runs on the OS schedule, can be
+          a source (location, new photos). It runs on the OS schedule, uses GPS
+          (more battery than low-power location), can be
           stopped by battery savers, and shows a persistent notification with
           Pause / Resume / Open. Pause-all stops it. There is no continuous
           microphone or camera capture; the mic is used only when you tap
