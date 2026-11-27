@@ -25,6 +25,14 @@ dump(){
   rm -f "$OUT/ui.xml"; adb shell rm -f /data/local/tmp/lc_ui.xml >/dev/null 2>&1
   adb shell uiautomator dump /data/local/tmp/lc_ui.xml >/dev/null 2>&1
   adb pull /data/local/tmp/lc_ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || echo "DUMP FAILED $(date +%T)" | tee -a "$OUT/RESULTS.txt"
+  # The emulator's own System UI can ANR on a 2-core runner. That is an emulator-process
+  # problem, not the app: press Wait and dump again (at most 3 times). A LifeCache ANR is never dismissed.
+  local n=0
+  while [ $n -lt 3 ] && grep -qi "System UI isn't responding" "$OUT/ui.xml" 2>/dev/null; do
+    n=$((n+1)); echo "emulator System UI ANR dialog seen; tapping Wait ($n)" | tee -a "$OUT/RESULTS.txt"
+    local w; w=$(find_node "Wait") && adb shell input tap $w; sleep 6
+    rm -f "$OUT/ui.xml"; adb shell uiautomator dump /data/local/tmp/lc_ui.xml >/dev/null 2>&1; adb pull /data/local/tmp/lc_ui.xml "$OUT/ui.xml" >/dev/null 2>&1
+  done
 }
 
 find_node(){
@@ -65,7 +73,7 @@ PYEOF
 
 tap(){
   dump
-  if [ "$1" != "Wait" ] && grep -qiE "(Quickstep|Pixel Launcher) isn't responding" "$OUT/ui.xml"; then
+  if [ "$1" != "Wait" ] && grep -qiE "(Quickstep|Pixel Launcher|System UI) isn't responding" "$OUT/ui.xml"; then
     local wxy; wxy=$(find_node "Wait") && adb shell input tap $wxy && echo "launcher ANR dialog: tapped Wait" && sleep 5 && dump
   fi
   local xy
@@ -91,7 +99,7 @@ anr_guard(){
     shot anr_lifecache.png
     echo "LIFECACHE ANR DETECTED" | tee -a "$RES"
   fi
-  if has "Quickstep isn't responding" || has "Pixel Launcher isn't responding"; then
+  if has "Quickstep isn't responding" || has "Pixel Launcher isn't responding" || has "System UI isn't responding"; then
     echo "launcher ANR dialog seen; tapping Wait"
     tap "Wait" && sleep 6
   fi
