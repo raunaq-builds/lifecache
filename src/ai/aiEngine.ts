@@ -85,7 +85,7 @@ export function cancelGeneration(): void {
   }
 }
 
-const GEN_PARAMS = { n_predict: 300, temperature: 0.2, top_p: 0.9 };
+const GEN_PARAMS = { n_predict: 400, temperature: 0.2, top_p: 0.9 };
 
 let inflight: { key: string; p: Promise<GenResult> } | null = null;
 let queueTail: Promise<unknown> = Promise.resolve();

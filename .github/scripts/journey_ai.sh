@@ -374,7 +374,9 @@ say "journey 12b: unknown question must retain uncertainty"
 fg
 # Fresh launch clears transient Ask state
 adb shell am force-stop "$PKG"
-sleep 2
+sleep 4
+fg
+sleep 4
 fg
 tap "Ask" && sleep 3
 ASKBOX_XY=$(dump; find_node "What happened during the garage stop?") || true
