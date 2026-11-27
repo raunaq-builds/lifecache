@@ -47,8 +47,8 @@ export function ConfidenceBar({ value, inferred }: { value: number; inferred?: b
         />
       </View>
       <Text style={[styles.confText, { color }]}>
-        {inferred ? 'inf ' : 'src '}
-        {pct}%
+        {inferred ? 'inferred reliability' : 'source reliability'}
+        {'\n'}{pct}%
       </Text>
     </View>
   );
