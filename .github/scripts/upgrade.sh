@@ -199,6 +199,7 @@ ACT=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MA
 [ -z "$ACT" ] && ACT="$PKG/.MainActivity"
 adb shell am start -n "$ACT"
 for i in $(seq 1 15); do sleep 5; anr_guard; dump; if has "Your journey"; then break; fi; done
+dump; if has "Download on-device AI"; then tap "Not now" && sleep 3; fi
 tap "Got it" && sleep 3
 C0=$(rec_count)
 echo "baseline record count: $C0"
@@ -207,6 +208,7 @@ fg(){
   sleep 4
   anr_guard
   anr_guard
+  dump; if has "Download on-device AI"; then tap "Not now" && sleep 3; fi
 }
 say "journey 1: photo record with seeded image"
 fg
