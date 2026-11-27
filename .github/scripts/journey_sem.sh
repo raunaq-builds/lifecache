@@ -297,7 +297,7 @@ ask_q(){
   [ -n "${XY:-}" ] && adb shell input tap $XY; sleep 1
   adb shell input keyevent KEYCODE_MOVE_END
   for k in $(seq 1 90); do adb shell input keyevent KEYCODE_DEL; done
-  adb shell input text "$(echo "$2" | sed 's/ /%s/g')"; sleep 1
+  for w in $2; do adb shell input text "$w" </dev/null; adb shell input keyevent KEYCODE_SPACE </dev/null; done; sleep 1
   adb shell input keyevent KEYCODE_ENTER
   sleep 2; kbd_off
   for i in $(seq 1 30); do
@@ -339,10 +339,14 @@ if tap_scroll "Download search model"; then
   shot s00_ask_ready.png
   say "UI answers for selected questions (dev, fresh and untouched, including known failures)"
   n=0
-  while IFS= read -r q; do
+  adb shell "screenrecord --time-limit 180 --bit-rate 2000000 /sdcard/sem_demo.mp4" </dev/null >/dev/null 2>&1 &
+  REC_PID=$!
+  while IFS= read -r q <&3; do
     [ -z "$q" ] && continue
-    n=$((n+1)); ask_q "$(printf '%02d' $n)" "$q"
-  done < .github/scripts/sem_ui_questions.txt
+    n=$((n+1)); ask_q "$(printf '%02d' $n)" "$q" </dev/null
+  done 3< .github/scripts/sem_ui_questions.txt
+  wait $REC_PID 2>/dev/null || true; sleep 1
+  adb pull /sdcard/sem_demo.mp4 evidence/sem_demo.mp4 >/dev/null 2>&1 || true
   say "full batch in one session (hook: lcsembatch)"
   XY=$(dump; find_node "What happened during the garage stop") || true
   [ -n "${XY:-}" ] && adb shell input tap $XY; sleep 1

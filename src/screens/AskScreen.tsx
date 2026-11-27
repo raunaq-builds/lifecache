@@ -177,7 +177,7 @@ export function AskScreen({
             <Card style={{ marginBottom: 12 }}>
               <Text style={styles.semTag}>{sem.res.mode === 'abstain' ? 'AI SEMANTIC SEARCH · NO CONFIDENT MATCH' : sem.res.mode === 'day' ? 'DAY FROM YOUR RECORDS' : 'AI SUGGESTED MATCH · A GUESS, NOT CONFIRMED'}</Text>
               {sem.res.mode === 'abstain' ? (
-                <Text style={styles.emptyText}>{sem.res.reason} Nothing is claimed. The keyword results below are shown for reference only and may not answer your question.</Text>
+                <Text style={styles.emptyText}>{sem.res.reason} Nothing is claimed and no records are listed.</Text>
               ) : (
                 <>
                   {sem.res.mode === 'ranked' ? (
@@ -191,6 +191,7 @@ export function AskScreen({
             </Card>
           ) : null}
           {aiRun ? <AiAnswer key={`${asked}-${answer.matched.length}`} run={aiRun} recordHint={answer.matched.length} sampleHint={answer.matched.filter(isSampleSignal).length} /> : null}
+          {sem.phase === 'done' && sem.res?.mode === 'abstain' ? null : (<>
           <View style={styles.answerHead}>
             <Text style={styles.answerDate}>{answer.dateLabel}</Text>
             <Text style={styles.answerHeadline}>{answer.headline}</Text>
@@ -226,6 +227,7 @@ export function AskScreen({
               </Card>
             </>
           )}
+          </>)}
         </View>
       ) : (
         <View style={styles.hint}>
