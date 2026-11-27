@@ -24,6 +24,7 @@ import { AddScreen } from './src/screens/AddScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { SignalRow } from './src/components/SignalRow';
 import { fmtDateLabel } from './src/engine/recap';
+import { AiFirstLaunch } from './src/components/AiFirstLaunch';
 import * as Notifications from 'expo-notifications';
 import { loadCaptureState, setPauseAll } from './src/capture/captureState';
 import { reconcileLocationCapture } from './src/capture/locationCapture';
@@ -139,6 +140,7 @@ export default function App() {
     <SafeAreaProvider>
       <View style={styles.root}>
         <StatusBar barStyle="light-content" />
+        <AiFirstLaunch />
         <SafeAreaView style={styles.safe} edges={['top','bottom']}>
           <View style={styles.frame}>
             <LinearGradient

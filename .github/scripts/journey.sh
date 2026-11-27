@@ -225,11 +225,18 @@ for i in $(seq 1 15); do
   sleep 5
   anr_guard
   dump
-  if has "Your journey"; then break; fi
+  if has "Your journey" || has "Download on-device AI"; then break; fi
 done
 CS_END=$(date +%s)
 echo "cold start to interactive timeline: $((CS_END - CS_START))s (launcher ANR dismissals are Quickstep, not the app; logcat is checked for ANR in $PKG separately)" | tee -a "$RES"
 shot r01_first_launch.png
+if has "Download on-device AI"; then
+  if has "1.12 GB" && has "Not now"; then pass "first-launch AI prompt shows size with Download and Not now"; else fail "first-launch AI prompt shows size with Download and Not now"; fi
+  tap "Not now" && sleep 3
+else
+  fail "first-launch AI prompt shown"
+fi
+shot r01b_after_not_now.png
 tap "Got it" && sleep 3
 shot r02_timeline.png
 C0=$(rec_count)
