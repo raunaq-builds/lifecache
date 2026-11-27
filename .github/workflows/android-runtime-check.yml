@@ -24,6 +24,11 @@ on:
         required: false
         default: ''
         type: string
+      image_target:
+        description: 'emulator system image target: default (AOSP) or google_apis (has Google Play services, needed for expo-location)'
+        required: false
+        default: 'default'
+        type: string
       script:
         description: 'journey script file name under .github/scripts'
         required: false
@@ -82,6 +87,7 @@ jobs:
         with:
           api-level: 33
           arch: x86_64
+          target: ${{ inputs.image_target }}
           profile: pixel_6
           force-avd-creation: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 4096
