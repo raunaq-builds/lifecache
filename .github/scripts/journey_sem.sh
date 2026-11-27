@@ -296,7 +296,7 @@ ask_q(){
   XY=$(dump; find_node "What happened during the garage stop") || XY=$(dump; find_node "Ask your timeline")
   [ -n "${XY:-}" ] && adb shell input tap $XY; sleep 1
   adb shell input keyevent KEYCODE_MOVE_END
-  for k in $(seq 1 90); do adb shell input keyevent KEYCODE_DEL; done
+  adb shell input keyevent $(printf '67 %.0s' $(seq 1 70)) </dev/null
   adb shell input text "$(echo "$2" | sed 's/ /%s/g')" </dev/null; sleep 1
   adb shell input keyevent KEYCODE_ENTER
   sleep 2; kbd_off
@@ -306,7 +306,8 @@ ask_q(){
     sleep 3
   done
   shot "q_$1.png"
-  if has "$2"; then pass "typed exactly: $2"; else fail "typed query not exact on screen: $2"; fi
+  QT="${2%\?}"  # adb cannot type the trailing question mark; everything else must match exactly
+  if has "$QT"; then pass "typed exactly (without trailing ?): $2"; else fail "typed query not exact on screen: $2"; fi
   python3 - "$1" "$2" <<'PYEOF'
 import re,sys
 xml=open('evidence/ui.xml',encoding='utf-8',errors='replace').read()
@@ -351,7 +352,7 @@ if tap_scroll "Download search model"; then
   say "full batch in one session (hook: lcsembatch)"
   XY=$(dump; find_node "What happened during the garage stop") || true
   [ -n "${XY:-}" ] && adb shell input tap $XY; sleep 1
-  for k in $(seq 1 90); do adb shell input keyevent KEYCODE_DEL; done
+  adb shell input keyevent $(printf '67 %.0s' $(seq 1 70)) </dev/null
   adb shell input text "lcsembatch"; sleep 1
   adb shell input keyevent KEYCODE_ENTER
   sleep 3; kbd_off
