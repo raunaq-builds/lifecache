@@ -115,7 +115,7 @@ MUPDF_VER=$(curl -s https://f-droid.org/api/v1/packages/com.artifex.mupdf.viewer
 if [ -n "$MUPDF_VER" ]; then
   HTTP=$(curl -sL -w '%{http_code}' -o mupdf.apk "https://f-droid.org/repo/com.artifex.mupdf.viewer.app_${MUPDF_VER}.apk" || true)
   FILETYPE=$(file mupdf.apk 2>/dev/null | head -c 120)
-  if [ "$HTTP" = "200" ] && echo "$FILETYPE" | grep -qi "zip"; then
+  if [ "$HTTP" = "200" ] && echo "$FILETYPE" | grep -qiE "zip|android"; then
     INSTOUT=$(adb install -r mupdf.apk 2>&1 | tail -2)
     if adb shell pm list packages | grep -qi mupdf; then
       PDF_VIEWER=1
@@ -372,8 +372,13 @@ say "journey 8b: import pasted JSON (records travel, attachment references skipp
 fg
 tap "Data" && sleep 2
 if tap "Paste JSON here"; then
-  # quotes and braces must survive TWO shell parses (host adb + device sh)
-  adb shell input text '[\{\"type\":\"photo\",\"title\":\"Import%ssmoke\",\"timestamp\":1795667400000,\"tz\":\"Asia/Calcutta\",\"attachmentUri\":\"file:///nope.jpg\",\"attachmentName\":\"nope.jpg\"\}]'
+  # quotes and braces must survive TWO shell parses (host adb + device sh);
+  # long single input-text calls truncate on the emulator IME, so send chunks
+  adb shell input text '[\{\"type\":\"photo\",\"title\":\"Import%ssmoke\",'
+  sleep 1
+  adb shell input text '\"timestamp\":1795667400000,'
+  sleep 1
+  adb shell input text '\"attachmentUri\":\"x.jpg\"\}]'
   sleep 1
   dump
   if ! has "Import smoke"; then
@@ -415,7 +420,8 @@ sleep 1
 say "journey 9: mic permission deny path"
 adb shell pm revoke "$PKG" android.permission.RECORD_AUDIO
 fg
-tap "Add" && sleep 2
+tap "Timeline" && sleep 2
+tap "Add" && sleep 3
 tap "Voice note" && sleep 1
 if tap "Record the voice note"; then
   sleep 4
@@ -431,6 +437,8 @@ if tap "Record the voice note"; then
   fi
   tap "OK" || true
 else
+  dump
+  shot r11_pre_record.png
   fail "deny path: record button not found"
 fi
 adb shell pm grant "$PKG" android.permission.RECORD_AUDIO || true
