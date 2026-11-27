@@ -250,6 +250,30 @@ fg(){
 }
 
 
+inspect_loc(){
+  # $1 = expected coordinate regex, $2 = screenshot tag. Opens the saved
+  # record and reads its fields: coords, source label, time.
+  tap "Timeline" && sleep 3
+  FOUND=0
+  for i in $(seq 1 16); do
+    dump
+    if grep -q "Location update" "$OUT/ui.xml"; then FOUND=1; break; fi
+    adb shell input swipe 540 1500 540 500; sleep 1
+  done
+  shot "loc_timeline_$2.png"
+  if [ "$FOUND" != "1" ]; then echo "LOC INSPECT $2: no Location update row found after scrolling"; return 1; fi
+  LOCCOORD=$(grep -oE '2[0-9]\.[0-9]{5}, 7[0-9]\.[0-9]{5}' "$OUT/ui.xml" | sort -u | tr '\n' ' ')
+  tap "Location update" && sleep 3
+  dump
+  shot "loc_detail_$2.png"
+  LOCDET=$(grep -oE 'text="[^"]*"' "$OUT/ui.xml" | grep -iE "sensor|2[0-9]\.[0-9]{5}|recorded|[0-9]{1,2}:[0-9]{2} (AM|PM)|Location" | tr '\n' ' ' | cut -c1-500)
+  echo "LOC INSPECT $2: timeline coords=[$LOCCOORD] detail=[$LOCDET]" | tee -a "$RES"
+  tap "Close" || adb shell input keyevent KEYCODE_BACK
+  sleep 2
+  if echo "$LOCCOORD $LOCDET" | grep -qE "$1" && echo "$LOCDET" | grep -qi "sensor"; then return 0; fi
+  return 1
+}
+
 recover_data(){
   # Fresh process, Data tab, scrolled to top. Asserts the screen so later
   # steps never run against the wrong view (no cascading failures).
@@ -314,11 +338,10 @@ if tap_switch 1; then
   RC_A=$(rec_count)
   echo "records after location capture: $RC_A (before $RC_B)"
   shot r33b_timeline_after_location.png
-  tap_scroll "Location update" || true
-  if has "Location update" || { [ -n "${RC_B:-}" ] && [ -n "${RC_A:-}" ] && [ "$RC_A" -gt "$RC_B" ]; }; then
-    pass "background location record stored (record count $RC_B->$RC_A; source sensor)"
+  if inspect_loc '28\.[0-9]*, 77\.2' 10b; then
+    pass "saved location record inspected: source sensor, coordinates match injected fix (count $RC_B->$RC_A)"
   else
-    fail "background location record stored (record count $RC_B->$RC_A)"
+    fail "saved location record inspection (source/coords) (count $RC_B->$RC_A)"
   fi
 else
   fail "location toggle switch"
@@ -344,16 +367,10 @@ sleep 2
 fg
 tap "Timeline" && sleep 3
 dump
-LOC_AFTER=$(grep -c "Location update" evidence/ui.xml || true)
-echo "location records visible: before=$LOC_BEFORE after=$LOC_AFTER" | tee -a "$RES"
-if [ "${LOC_AFTER:-0}" -gt "${LOC_BEFORE:-0}" ]; then
-  pass "location captured while app minimized and screen off"
+if inspect_loc '28\.6239, 77\.2190' 10c_screen_off; then
+  pass "location captured while app minimized and screen off (record 28.6239,77.2190 inspected, source sensor)"
 else
-  tap_scroll "Location update" || true
-  dump
-  LOC_AFTER2=$(grep -c "Location update" evidence/ui.xml || true)
-  echo "after scroll: $LOC_AFTER2" | tee -a "$RES"
-  if [ "${LOC_AFTER2:-0}" -gt "${LOC_BEFORE:-0}" ]; then pass "location captured while app minimized and screen off"; else fail "location captured while app minimized and screen off"; fi
+  fail "location captured while app minimized and screen off (record not matching injected fix)"
 fi
 
 say "journey 10d: notification action buttons actually control capture"
