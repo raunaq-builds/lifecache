@@ -35,6 +35,10 @@ on:
         default: 'app.lifecache.mobile'
         type: string
 
+permissions:
+  contents: read
+  actions: read
+
 jobs:
   runtime-check:
     runs-on: ubuntu-latest
