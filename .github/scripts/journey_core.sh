@@ -250,6 +250,18 @@ fg(){
 }
 
 
+inject_loc(){
+  # $1 = lon, $2 = lat. Emulator console fix plus Android test providers
+  # (the fused provider listens to network/gps; Balanced accuracy ignores
+  # a bare GPS fix on an emulator with no network location).
+  adb emu geo fix "$1" "$2" || true
+  for prov in network gps fused; do
+    adb shell cmd location providers add-test-provider "$prov" >/dev/null 2>&1 || true
+    adb shell cmd location providers set-test-provider-enabled "$prov" true >/dev/null 2>&1 || true
+    adb shell cmd location providers set-test-provider-location "$prov" --location "$2,$1" --accuracy 15 >/dev/null 2>&1 || true
+  done
+}
+
 inspect_loc(){
   # $1 = expected coordinate regex, $2 = screenshot tag. Opens the saved
   # record and reads its fields: coords, source label, time.
@@ -333,7 +345,8 @@ if tap_switch 1; then
   NSEL=$(adb shell dumpsys notification 2>/dev/null | grep -ci "lifecache" || true)
   if [ "$NSEL" -gt 0 ]; then pass "persistent capture notification posted"; else fail "persistent capture notification posted"; fi
   shot r33_location_on.png
-  for g in 1 2 3; do adb emu geo fix 77.2$g 28.6$g || true; sleep 25; done
+  for g in 1 2 3; do inject_loc 77.2$g 28.6$g; sleep 25; done
+  adb shell dumpsys location 2>/dev/null | grep -iE "lifecache|app.lifecache" | head -6 | tee -a "$RES"
   tap "Timeline" && sleep 3
   RC_A=$(rec_count)
   echo "records after location capture: $RC_A (before $RC_B)"
@@ -358,7 +371,7 @@ adb shell input keyevent KEYCODE_HOME
 sleep 3
 adb shell input keyevent KEYCODE_SLEEP
 sleep 2
-adb emu geo fix 77.2190 28.6239 || true
+inject_loc 77.2190 28.6239
 sleep 25
 adb shell input keyevent KEYCODE_WAKEUP
 sleep 2
