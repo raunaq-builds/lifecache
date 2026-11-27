@@ -32,6 +32,36 @@ export interface CalendarScanResult {
   reason?: string;
 }
 
+async function readViaNextApi(now: number): Promise<unknown[] | null> {
+  let N: typeof import('expo-calendar');
+  try {
+    N = require('expo-calendar');
+  } catch {
+    return null;
+  }
+  const cals = await N.getCalendars(N.EntityTypes.EVENT);
+  console.warn(`[LC-CAL] next path: ${cals.length} calendars`);
+  const out: unknown[] = [];
+  for (const c of cals) {
+    const evs = await c.listEvents(new Date(now - CALENDAR_LOOKBACK_MS), new Date(now));
+    for (const ev of evs) {
+      const e = ev as unknown as Record<string, unknown>;
+      out.push({
+        id: e.id,
+        calendarId: e.calendarId,
+        title: e.title,
+        location: e.location,
+        startDate: e.startDate,
+        endDate: e.endDate,
+        allDay: e.allDay,
+        timeZone: e.timeZone,
+        status: e.status,
+      });
+    }
+  }
+  return out;
+}
+
 let inFlight: Promise<CalendarScanResult> | null = null;
 
 export function scanCalendar(): Promise<CalendarScanResult> {
@@ -53,16 +83,30 @@ async function run(): Promise<CalendarScanResult> {
   const perm = await Calendar.getCalendarPermissionsAsync();
   if (!perm.granted) return { scanned: false, added: 0, reason: 'no-permission' };
   const now = Date.now();
-  const cals = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
-  if (!cals.length) {
-    setLastCalendarScan(now);
-    return { scanned: true, added: 0 };
+  let events: unknown[];
+  try {
+    const cals = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
+    if (!cals.length) {
+      setLastCalendarScan(now);
+      return { scanned: true, added: 0 };
+    }
+    events = await Calendar.getEventsAsync(
+      cals.map((c) => c.id),
+      new Date(now - CALENDAR_LOOKBACK_MS),
+      new Date(now),
+    );
+  } catch (legacyErr) {
+    // The legacy native path threw (seen on device: ExceptionInInitializerError).
+    // Try the library's newer read path once. Read calls only.
+    console.warn(`[LC-CAL] legacy path failed: ${String((legacyErr as { message?: string })?.message ?? legacyErr).slice(0, 160)}`);
+    const events2 = await readViaNextApi(now);
+    if (events2 === null) throw legacyErr;
+    if (!events2.length) {
+      setLastCalendarScan(now);
+      return { scanned: true, added: 0 };
+    }
+    events = events2;
   }
-  const events = await Calendar.getEventsAsync(
-    cals.map((c) => c.id),
-    new Date(now - CALENDAR_LOOKBACK_MS),
-    new Date(now),
-  );
   const inputs = [] as NonNullable<ReturnType<typeof mapCalendarEvent>>[];
   for (const e of events) {
     const m = mapCalendarEvent(e as never);
