@@ -195,7 +195,7 @@ export default function App() {
             <SafeAreaView edges={['bottom']} style={styles.modalSafe}>
             <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
               {selected ? (
-                <View>
+                <View style={{ flexShrink: 1 }}>
                 <ScrollView style={styles.modalScroll} keyboardShouldPersistTaps="handled">
                   <Text style={styles.modalKicker}>
                     {SIGNAL_META[selected.type].label} · {fmtDateLabel(selected.timestamp)}
@@ -372,7 +372,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalSafe: { width: '100%', alignItems: 'center' },
-  modalScroll: { flexGrow: 0 },
+  modalScroll: { flexGrow: 0, flexShrink: 1 },
   modalCard: {
     backgroundColor: theme.bgSoft,
     borderTopLeftRadius: 24,
@@ -380,10 +380,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.border,
     padding: 18,
-    paddingBottom: 10,
+    paddingBottom: 22,
     width: '100%',
     maxWidth: 520,
-    maxHeight: '92%',
+    maxHeight: '88%',
   },
   modalKicker: {
     color: theme.accent,

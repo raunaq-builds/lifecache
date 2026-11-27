@@ -21,8 +21,30 @@ export const LOCATION_TASK = 'lifecache-location-updates';
 
 // TaskManager tasks must be defined at module scope so the headless
 // background runtime registers them before events arrive.
+let lastSaved: { t: number; lat: number; lon: number } | null = null;
+
+function nearDuplicate(t: number, lat: number, lon: number): boolean {
+  const near = (a: { t: number; lat: number; lon: number } | null) => {
+    if (!a) return false;
+    const dLat = (a.lat - lat) * 111000;
+    const dLon = (a.lon - lon) * 111000 * Math.cos((lat * Math.PI) / 180);
+    return Math.abs(a.t - t) < 120000 && Math.hypot(dLat, dLon) < 30;
+  };
+  if (near(lastSaved)) return true;
+  for (const s of store.all) {
+    if (s.type === 'location' && s.source === 'sensor' && s.lat != null && s.lon != null && near({ t: s.timestamp, lat: s.lat, lon: s.lon })) return true;
+  }
+  return false;
+}
+
 async function saveLocation(loc: Location.LocationObject): Promise<boolean> {
   try {
+    const ts = Math.round(loc.timestamp ?? Date.now());
+    if (nearDuplicate(ts, loc.coords.latitude, loc.coords.longitude)) {
+      console.warn('[LC-LOC] duplicate of a fix saved within 2 min / 30 m: not saved again');
+      return true;
+    }
+    lastSaved = { t: ts, lat: loc.coords.latitude, lon: loc.coords.longitude };
     await store.add({
       type: 'location',
       timestamp: Math.round(loc.timestamp ?? Date.now()),
@@ -119,7 +141,7 @@ export async function startLocationCapture(): Promise<boolean> {
         return;
       }
       console.warn(`[LC-LOC] first fix ok lat=${fix.coords.latitude} lon=${fix.coords.longitude}`);
-      if (isCaptureActive('location')) await saveLocation(fix);
+      if (isCaptureActive('location') && (await saveLocation(fix))) await syncControlNotification();
     } catch (e) {
       console.warn(`[LC-LOC] first fix failed: ${String((e as Error)?.message)}`);
     }
