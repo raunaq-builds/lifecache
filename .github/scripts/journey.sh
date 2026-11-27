@@ -109,22 +109,22 @@ kbd_off(){
 say "install"
 if adb install -r app.apk; then pass "adb install"; else fail "adb install"; exit 1; fi
 
-say "install a real PDF viewer (MuPDF from the official F-Droid repo)"
+say "install a real PDF viewer (MJ PDF from the official F-Droid repo; ships x86_64, unlike MuPDF's arm-only F-Droid builds)"
 PDF_VIEWER=0
-MUPDF_VER=$(curl -s https://f-droid.org/api/v1/packages/com.artifex.mupdf.viewer.app | python3 -c "import sys,json; print(max(p['versionCode'] for p in json.load(sys.stdin)['packages']))" 2>/dev/null || true)
+MUPDF_VER=$(curl -s https://f-droid.org/api/v1/packages/com.gitlab.mudlej.MjPdfReader | python3 -c "import sys,json; print(max(p['versionCode'] for p in json.load(sys.stdin)['packages']))" 2>/dev/null || true)
 if [ -n "$MUPDF_VER" ]; then
-  HTTP=$(curl -sL -w '%{http_code}' -o mupdf.apk "https://f-droid.org/repo/com.artifex.mupdf.viewer.app_${MUPDF_VER}.apk" || true)
-  FILETYPE=$(file mupdf.apk 2>/dev/null | head -c 120)
+  HTTP=$(curl -sL -w '%{http_code}' -o mjpdf.apk "https://f-droid.org/repo/com.gitlab.mudlej.MjPdfReader_${MUPDF_VER}.apk" || true)
+  FILETYPE=$(file mjpdf.apk 2>/dev/null | head -c 120)
   if [ "$HTTP" = "200" ] && echo "$FILETYPE" | grep -qiE "zip|android"; then
-    INSTOUT=$(adb install -r mupdf.apk 2>&1 | tail -2)
-    if adb shell pm list packages | grep -qi mupdf; then
+    INSTOUT=$(adb install -r mjpdf.apk 2>&1 | tail -2)
+    if adb shell pm list packages | grep -qi mudlej; then
       PDF_VIEWER=1
-      pass "MuPDF viewer installed from F-Droid (vercode $MUPDF_VER)"
+      pass "MJ PDF viewer installed from F-Droid (vercode $MUPDF_VER)"
     else
-      echo "MuPDF adb install failed: $INSTOUT; falling back to graceful-path assertions" >> "$RES"
+      echo "MJ PDF adb install failed: $INSTOUT; falling back to graceful-path assertions" >> "$RES"
     fi
   else
-    echo "MuPDF download failed (HTTP $HTTP, file: $FILETYPE); falling back to graceful-path assertions" >> "$RES"
+    echo "MJ PDF download failed (HTTP $HTTP, file: $FILETYPE); falling back to graceful-path assertions" >> "$RES"
   fi
 else
   echo "F-Droid API unreachable; falling back to graceful-path assertions" >> "$RES"
@@ -304,8 +304,8 @@ if tap "Open lifecache-seed.pdf"; then
   shot r21_doc_open.png
   if [ "$PDF_VIEWER" = "1" ]; then
     FOCUS=$(adb shell dumpsys window | grep mCurrentFocus | head -1 || true)
-    if echo "$FOCUS" | grep -qi "mupdf"; then
-      pass "document handed to real PDF viewer (focus: MuPDF, page rendered - see r21_doc_open.png)"
+    if echo "$FOCUS" | grep -qi "mudlej"; then
+      pass "document handed to real PDF viewer (focus: MJ PDF, page rendered - see r21_doc_open.png)"
     else
       fail "document handoff to PDF viewer (focus: $FOCUS)"
     fi
@@ -420,6 +420,11 @@ sleep 1
 say "journey 9: mic permission deny path"
 adb shell pm revoke "$PKG" android.permission.RECORD_AUDIO
 fg
+# pm revoke kills the app process; wait for the relaunch to actually reach foreground
+for i in $(seq 1 15); do
+  adb shell dumpsys window 2>/dev/null | grep mCurrentFocus | grep -q "$PKG" && break
+  sleep 2
+done
 tap "Timeline" && sleep 2
 tap "Add" && sleep 3
 tap "Voice note" && sleep 1
