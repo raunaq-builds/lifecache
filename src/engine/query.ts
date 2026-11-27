@@ -21,19 +21,28 @@ const MONTHS: Record<string, number> = {
 };
 
 const STOP = new Set(
-  ('what,happened,did,do,was,were,is,the,a,an,my,me,i,on,at,in,during,of,to,for,when,where,show,tell,about,with,and,or,that,this,go,went,had,have,has,there,here,day,please,kya,ka,ki,hai,tha,thi,mein,ko,se,par,pe,bata,batao,dikhao,anyone,anybody,anything,something,everything,any,all,can,you,how,much,many,long,time,from,get,got,does,done,are,been,ever,again,also,which,who,whom,whose,why,yes,last,next,previous,pichhle,pichla,week,weeks,this'.split(',')),
+  ('hua,huye,kiya,ago,days,din,pehle,parso,before,after,spend,spent,what,happened,did,do,was,were,is,the,a,an,my,me,i,on,at,in,during,of,to,for,when,where,show,tell,about,with,and,or,that,this,go,went,had,have,has,there,here,day,please,kya,ka,ki,hai,tha,thi,mein,ko,se,par,pe,bata,batao,dikhao,anyone,anybody,anything,something,everything,any,all,can,you,how,much,many,long,time,from,get,got,does,done,are,been,ever,again,also,which,who,whom,whose,why,yes,last,next,previous,pichhle,pichla,week,weeks,this'.split(',')),
 );
 
 const SYN_GROUPS: string[][] = [
   ['eat', 'ate', 'eating', 'food', 'meal', 'lunch', 'dinner', 'breakfast', 'restaurant', 'cafe', 'dhaba', 'snack'],
-  ['car', 'vehicle', 'auto'],
+  ['car', 'vehicle', 'auto', 'gaadi'],
   ['hotel', 'stay', 'lodge', 'checkin', 'checked'],
   ['fix', 'repair', 'mechanic', 'garage', 'workshop', 'motors'],
   ['text', 'message', 'sms', 'texted'],
   ['photo', 'picture', 'pic', 'image', 'photos'],
   ['voice', 'audio', 'recording', 'memo', 'recorded'],
   ['call', 'phone', 'called'],
-  ['pay', 'paid', 'bill', 'receipt', 'payment'],
+  ['pay', 'paid', 'bill', 'receipt', 'payment', 'invoice', 'upi', 'price'],
+  ['expense', 'expenses', 'cost', 'costs'],
+  ['petrol', 'fuel', 'gasoline', 'diesel', 'gas'],
+  ['waterfall', 'waterfalls', 'falls', 'kempty'],
+  ['night', 'overnight', 'sleep', 'slept'],
+  ['arrive', 'arrived', 'reached', 'reach', 'pahunch', 'pahunchey', 'safely'],
+  ['breakdown', 'broke', 'broken', 'breakdown', 'stalled', 'pulled', 'bonnet', 'coolant', 'engine', 'roadside'],
+  ['mechanic', 'garage', 'workshop', 'motors', 'repair', 'fix', 'fixed', 'hose'],
+  ['sunset', 'dusk', 'evening'],
+  ['tell', 'told', 'family'],
 ];
 const GENERIC = new Set(['stop', 'visit', 'place', 'trip', 'event', 'record', 'records', 'thing', 'things']);
 function related(k: string): Set<string> {
@@ -52,20 +61,51 @@ function lastWeekday(weekday: number, now: number, goBackOneExtra: boolean): num
 
 /** Deterministic natural-language-ish date + keyword parsing. No model involved. */
 export function parseQuery(raw: string, now: number): ParsedQuery {
-  const text = raw.toLowerCase().trim();
+  const text = raw.toLowerCase().trim().replace(/\bbreak\s+down\b/g, 'breakdown').replace(/\bbroke\s+down\b/g, 'breakdown');
+  let weekLabel: string | undefined;
   let dayFrom: number | undefined;
   let dayTo: number | undefined;
   const consumed = new Set<string>();
   const words = text.replace(/[?!.,]/g, ' ').split(/\s+/).filter(Boolean);
 
+
+  const NUMW: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, ek: 1, do: 2, teen: 3, char: 4, chaar: 4, paanch: 5, panch: 5, chhe: 6, saat: 7 };
+  const today00 = dayStart(now);
+  const ago = text.match(/\b(\d{1,2}|one|two|three|four|five|six|seven|ek|do|teen|char|chaar|paanch|panch|chhe|saat)\s+(?:days?\s+ago|din\s+(?:pehle|pehle|purane))\b/);
+  if (ago) {
+    const n = /^\d/.test(ago[1]) ? parseInt(ago[1], 10) : NUMW[ago[1]];
+    dayFrom = today00 - n * DAY_MS; dayTo = dayFrom + DAY_MS;
+    consumed.add(ago[1]);
+  }
+  if (dayFrom == null && /\bday before yesterday\b|\bparso\b/.test(text)) {
+    dayFrom = today00 - 2 * DAY_MS; dayTo = dayFrom + DAY_MS;
+  }
+  if (dayFrom == null && /\b(last|previous|pichhle|pichla)\s+(weekend)\b/.test(text)) {
+    // Most recent completed Saturday + Sunday.
+    const wd = new Date(today00).getDay();
+    const sinceSat = wd === 6 ? 7 : (wd + 1) % 7 === 0 ? 7 : (wd + 1) % 7;
+    dayFrom = today00 - sinceSat * DAY_MS; dayTo = dayFrom + 2 * DAY_MS;
+    consumed.add('weekend'); weekLabel = 'Last weekend (Sat-Sun)';
+  }
+  if (dayFrom == null) {
+    const od = text.match(/\b(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)\b(?!\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))/);
+    if (od) {
+      const dom = parseInt(od[1], 10);
+      const base = new Date(now);
+      let d = new Date(base.getFullYear(), base.getMonth(), dom);
+      if (d.getTime() >= today00 + DAY_MS) d = new Date(base.getFullYear(), base.getMonth() - 1, dom);
+      dayFrom = dayStart(d.getTime()); dayTo = dayFrom + DAY_MS;
+    }
+  }
   const today0 = dayStart(now);
-  if (/\btoday\b|\baaj\b/.test(text)) {
+  if (dayFrom != null) {
+    // resolved above
+  } else if (/\btoday\b|\baaj\b/.test(text)) {
     dayFrom = today0; dayTo = today0 + DAY_MS;
   } else if (/\byesterday\b|\bkal\b/.test(text)) {
     dayFrom = today0 - DAY_MS; dayTo = today0;
   }
 
-  let weekLabel: string | undefined;
   if (dayFrom == null) {
     const wk = text.match(/\b(last|previous|pichhle|pichla|this)\s+(week|hafte|hafta)\b/);
     if (wk) {
@@ -110,7 +150,7 @@ export function parseQuery(raw: string, now: number): ParsedQuery {
   }
 
   const keywords = words.filter((w) => w.length > 2 && !STOP.has(w) && !consumed.has(w)
-    && !WEEKDAYS[w] && !(w in MONTHS) && !/^\d+$/.test(w));
+    && !WEEKDAYS[w] && !(w in MONTHS) && !/^\d+(st|nd|rd|th)?$/.test(w));
 
   return { raw, dayFrom, dayTo, keywords, weekLabel };
 }

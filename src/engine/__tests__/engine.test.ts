@@ -122,3 +122,17 @@ test('query: keyword "garage" filters to the breakdown records', () => {
 test('days list covers exactly the 3 trip days', () => {
   assert.equal(daysWithSignals(DEMO).length, 3);
 });
+
+test('query: relative days, weekend, day-of-month, Hinglish, synonyms', () => {
+  const now = new Date('2026-11-25T12:00:00+05:30').getTime();
+  const sig = DEMO;
+  const ids = (q: string) => answerQuery(q, sig, now).matched.map((m) => m.id);
+  assert.deepEqual(ids('voice note from 3 days ago'), ['demo-027']);
+  assert.ok(ids('What happened 5 days ago?').every((i) => Number(i.slice(5)) <= 14));
+  assert.ok(ids('What happened 5 days ago?').length > 0);
+  assert.ok(ids('teen din pehle kya hua?').length > 0);
+  assert.ok(ids('What happened on the 21st?').length > 0);
+  assert.deepEqual(ids('How much did we spend on petrol?'), ['demo-027']);
+  assert.deepEqual(ids('When did the car break down?'), ['demo-005']);
+  assert.deepEqual(ids('Did I visit the Taj Mahal?'), []);
+});
