@@ -4,6 +4,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { AudioModule, RecordingPresets, createAudioPlayer, requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as IntentLauncher from 'expo-intent-launcher';
+import { classifyOpenError } from './openErrors';
 
 export interface Attachment {
   uri: string;
@@ -128,19 +129,36 @@ export async function openAttachment(uri: string, mime: string): Promise<boolean
     );
     return false;
   }
+  let contentUri: string;
   try {
-    const contentUri = await FileSystem.getContentUriAsync(uri);
+    contentUri = await FileSystem.getContentUriAsync(uri);
+  } catch {
+    explain(
+      'File not ready',
+      'The stored file could not be prepared for opening. It is still safe inside LifeCache on this device.',
+    );
+    return false;
+  }
+  try {
     await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
       data: contentUri,
       flags: 1, // FLAG_GRANT_READ_URI_PERMISSION
       type: mime || 'application/octet-stream',
     });
     return true;
-  } catch {
-    explain(
-      'No viewer on this device',
-      'Nothing here can open this file type. The file itself is stored safely inside LifeCache and stays on this device.',
-    );
+  } catch (e) {
+    const kind = classifyOpenError(e instanceof Error ? e.message : String(e));
+    if (kind === 'no-viewer') {
+      explain(
+        'No viewer on this device',
+        'Nothing here can open this file type. The file itself is stored safely inside LifeCache and stays on this device.',
+      );
+    } else {
+      explain(
+        'Could not open the file',
+        'Something went wrong handing the file to another app. The file itself is still stored safely inside LifeCache.',
+      );
+    }
     return false;
   }
 }

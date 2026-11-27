@@ -261,7 +261,7 @@ export function AddScreen({
 
       <SectionLabel>When</SectionLabel>
       <View style={styles.whenRow}>
-        <Pressable style={styles.stepBtn} onPress={() => setDayOffset((d) => d + 1)}>
+        <Pressable style={styles.stepBtn} accessibilityRole="button" accessibilityLabel="One day earlier" onPress={() => setDayOffset((d) => d + 1)}>
           <Text style={styles.stepText}>−</Text>
         </Pressable>
         <View style={styles.dayBox}>
@@ -276,6 +276,8 @@ export function AddScreen({
         </View>
         <Pressable
           style={[styles.stepBtn, dayOffset === 0 && { opacity: 0.3 }]}
+          accessibilityRole="button"
+          accessibilityLabel="One day later"
           onPress={() => setDayOffset((d) => Math.max(0, d - 1))}
         >
           <Text style={styles.stepText}>+</Text>
@@ -292,17 +294,28 @@ export function AddScreen({
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
-      {editing ? (
-        <Pressable style={styles.deleteBtn} onPress={remove}>
-          <Text style={styles.deleteText}>Delete this record</Text>
-        </Pressable>
-      ) : null}
       <View style={{ height: 24 }} />
       </ScrollView>
       <View style={styles.footer}>
-        <Pressable style={styles.saveBtn} onPress={save} accessibilityRole="button">
-          <Text style={styles.saveText}>{editing ? 'Save changes' : 'Add to timeline'}</Text>
-        </Pressable>
+        <View style={styles.footerRow}>
+          {editing ? (
+            <Pressable
+              style={styles.footerDelete}
+              onPress={remove}
+              accessibilityRole="button"
+              accessibilityLabel="Delete this record"
+            >
+              <Text style={styles.deleteText}>Delete</Text>
+            </Pressable>
+          ) : null}
+          <Pressable
+            style={[styles.saveBtn, styles.footerSave]}
+            onPress={save}
+            accessibilityRole="button"
+          >
+            <Text style={styles.saveText}>{editing ? 'Save changes' : 'Add to timeline'}</Text>
+          </Pressable>
+        </View>
       </View>
     </View>
   );
@@ -373,6 +386,17 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: theme.border,
     backgroundColor: theme.bg,
+  },
+  footerRow: { flexDirection: 'row', gap: 10 },
+  footerSave: { flex: 1, marginTop: 0 },
+  footerDelete: {
+    borderWidth: 1,
+    borderColor: theme.bad + '66',
+    borderRadius: 16,
+    paddingVertical: 15,
+    paddingHorizontal: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   deleteBtn: {
     borderRadius: 16,
