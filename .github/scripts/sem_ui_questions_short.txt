@@ -1,0 +1,5 @@
+Which hotel did we stay at?
+What did the mechanic fix?
+Did I visit the Taj Mahal?
+Any calls made during the trip?
+How far did I drive in total?

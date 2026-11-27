@@ -125,7 +125,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   confFill: { height: 4, borderRadius: 2 },
-  confText: { fontSize: 11, fontWeight: '700', width: 38, textAlign: 'right' },
+  confText: { fontSize: 11, fontWeight: '700', width: 86, textAlign: 'right' },
   sectionLabel: {
     color: theme.textFaint,
     fontSize: 10,
