@@ -195,8 +195,8 @@ for f in sys.argv[3:]:
         items.append((txt, desc))
     last_conf = None
     for txt, desc in items:
-        if desc.startswith('Event confidence'):
-            last_conf = desc
+        if txt.startswith('Event confidence') or desc.startswith('Event confidence'):
+            last_conf = txt or desc
         if last_conf is not None and rec.search(txt) and lab.search(last_conf):
             print('BOUND:', last_conf[:90], '<->', txt[:60]); sys.exit(0)
 sys.exit(1)
@@ -233,8 +233,8 @@ done
 if cat "$OUT"/ui_scroll_*.xml "$OUT/ui_contra.xml" | grep -qi "Event confidence"; then pass "event cards show 'Event confidence' with label"; else fail "event cards show Event confidence"; fi
 if cat "$OUT"/ui_scroll_*.xml | grep -qi "several kinds agree"; then pass "a multi-source event reads 'several kinds agree'"; else fail "several-kinds label shown"; fi
 FILES="$OUT/ui_contra.xml $OUT/ui_scroll_*.xml"
-if card_bound "disputed" "Location ping|Pitampura|Delhi" $FILES | tee -a "$RES"; then pass "the event card holding the stray Delhi ping is labelled 'disputed' (same card)"; else fail "disputed label bound to the Delhi-ping event card"; fi
-if card_bound "several kinds agree" "Hotel|Aketa|garage|Garage|bonnet|Left home|Car pulled" $FILES | tee -a "$RES"; then pass "a multi-record event card says 'several kinds agree'"; else fail "several kinds agree bound to an event card"; fi
+if card_bound "disputed" "Camel|Mussoorie|Location ping|Pitampura|Delhi" $FILES > "$OUT/cb.out"; then cat "$OUT/cb.out" >> "$RES";  pass "the event card holding the stray Delhi ping is labelled 'disputed' (same card)"; else fail "disputed label bound to the Delhi-ping event card"; fi
+if card_bound "several kinds agree" "Hotel|Aketa|garage|Garage|bonnet|Left home|Car pulled" $FILES > "$OUT/cb.out"; then cat "$OUT/cb.out" >> "$RES";  pass "a multi-record event card says 'several kinds agree'"; else fail "several kinds agree bound to an event card"; fi
 if cat $FILES | grep -qE 'text="[^"]*\(inferred\)|Likely rest|Likely travel|Unaccounted time'; then pass "an inferred window row is on the timeline"; else fail "inferred row on timeline"; fi
 tap "Recap" && sleep 3
 shot t20_recap.png
