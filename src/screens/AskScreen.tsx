@@ -54,6 +54,7 @@ export function AskScreen({
   const [batchMsg, setBatchMsg] = useState('');
   const askSeq = useRef(0);
 
+  const semHides = sem.phase === 'running' || (sem.phase === 'done' && !!sem.res && sem.res.mode !== 'day');
   const ask = (q: string) => {
     if (!q.trim()) return;
     if (q.trim() === 'lcsembatch') {
@@ -65,11 +66,12 @@ export function AskScreen({
     }
     const a = answerQuery(q, signals, Date.now());
     const seq = ++askSeq.current;
-    setSem({ phase: 'off' });
+    // On device, hold the keyword view back from the first frame so it never flashes beside the semantic card.
+    setSem({ phase: Platform.OS !== 'web' ? 'running' : 'off' });
     if (Platform.OS !== 'web') {
       embedReady().then(async (ok) => {
-        if (!ok || seq !== askSeq.current) return;
-        setSem({ phase: 'running' });
+        if (seq !== askSeq.current) return;
+        if (!ok) { setSem({ phase: 'off' }); return; }
         const now = Date.now();
         const e = await embedQuestionAndRecords(q, signals);
         if (seq !== askSeq.current) return;
@@ -142,27 +144,27 @@ export function AskScreen({
       {answer ? (
         <View>
           <SectionLabel>{asked}</SectionLabel>
-          {!(sem.phase === 'done' && sem.res?.mode === 'abstain') && (sem.phase === 'done' && sem.res && sem.res.mode === 'ranked' ? sem.res.shown : answer.matched).some(isSampleSignal) ? (
+          {sem.phase !== 'running' && !(sem.phase === 'done' && sem.res?.mode === 'abstain') && (sem.phase === 'done' && sem.res && sem.res.mode === 'ranked' ? sem.res.shown : answer.matched).some(isSampleSignal) ? (
             <Text style={{ color: theme.inferred, fontSize: 12, marginBottom: 8 }}>
               SAMPLE DATA: the records shown are the built-in sample journey, not your own captures.
             </Text>
           ) : null}
-          {aiReady && answer.matched.length > 0 && unknownWord ? (
+          {!semHides && aiReady && answer.matched.length > 0 && unknownWord ? (
             <Text style={{ color: theme.textDim, fontSize: 12, marginBottom: 8 }}>
               AI not run: no record mentions "{unknownWord}", so the records below only partly match and cannot answer the whole question.
             </Text>
           ) : null}
-          {aiReady && answer.matched.length > 0 && rulesOnly ? (
+          {!semHides && aiReady && answer.matched.length > 0 && rulesOnly ? (
             <Text style={{ color: theme.textDim, fontSize: 12, marginBottom: 8 }}>
               Rules answer, not AI: whole-day questions are answered from your records directly because the small on-device model cannot summarise a day reliably.
             </Text>
           ) : null}
-          {aiReady && answer.matched.length > 0 && partial && !unknownWord ? (
+          {!semHides && aiReady && answer.matched.length > 0 && partial && !unknownWord ? (
             <Text style={{ color: theme.textDim, fontSize: 12, marginBottom: 8 }}>
               AI not run: no single record matches every part of the question; these records match only part of it.
             </Text>
           ) : null}
-          {aiReady && answer.matched.length === 0 ? (
+          {!semHides && aiReady && answer.matched.length === 0 ? (
             <Text style={{ color: theme.textDim, fontSize: 12, marginBottom: 8 }}>
               AI not run: no stored records match this question, so there is nothing to ground an answer in.
             </Text>
@@ -191,8 +193,8 @@ export function AskScreen({
               )}
             </Card>
           ) : null}
-          {aiRun && !(sem.phase === 'done' && sem.res && sem.res.mode !== 'day') ? <AiAnswer key={`${asked}-${answer.matched.length}`} run={aiRun} recordHint={answer.matched.length} sampleHint={answer.matched.filter(isSampleSignal).length} /> : null}
-          {sem.phase === 'done' && sem.res && sem.res.mode !== 'day' ? null : (<>
+          {aiRun && !semHides ? <AiAnswer key={`${asked}-${answer.matched.length}`} run={aiRun} recordHint={answer.matched.length} sampleHint={answer.matched.filter(isSampleSignal).length} /> : null}
+          {semHides ? null : (<>
           <View style={styles.answerHead}>
             <Text style={styles.answerDate}>{answer.dateLabel}</Text>
             <Text style={styles.answerHeadline}>{answer.headline}</Text>
