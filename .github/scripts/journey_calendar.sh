@@ -21,8 +21,10 @@ shot(){
 }
 
 dump(){
+  # Fresh or nothing: a failed dump must never leave the previous screen's XML to be asserted on.
+  rm -f "$OUT/ui.xml"; adb shell rm -f /data/local/tmp/lc_ui.xml >/dev/null 2>&1
   adb shell uiautomator dump /data/local/tmp/lc_ui.xml >/dev/null 2>&1
-  adb pull /data/local/tmp/lc_ui.xml "$OUT/ui.xml" >/dev/null 2>&1
+  adb pull /data/local/tmp/lc_ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || echo "DUMP FAILED $(date +%T)" | tee -a "$OUT/RESULTS.txt"
 }
 
 find_node(){
