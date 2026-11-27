@@ -19,6 +19,11 @@ on:
         required: false
         default: ''
         type: string
+      old_apk_url:
+        description: 'baseline APK URL for upgrade.sh'
+        required: false
+        default: ''
+        type: string
       script:
         description: 'journey script file name under .github/scripts'
         required: false
@@ -50,6 +55,10 @@ jobs:
           fi
           ls -la app.apk
           file app.apk
+
+      - name: Download baseline APK (upgrade test only)
+        if: ${{ inputs.old_apk_url != '' }}
+        run: curl -sL "${{ inputs.old_apk_url }}" -o old.apk && ls -la old.apk
 
       - name: Set up Java
         uses: actions/setup-java@v4
