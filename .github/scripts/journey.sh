@@ -92,7 +92,7 @@ anr_guard(){
 
 tap_scroll(){
   # RN ScrollView does not expose off-screen children to uiautomator; scroll and retry up to 3 times.
-  for i in 1 2 3; do
+  for i in 1 2 3 4 5 6; do
     if tap "$1"; then return 0; fi
     adb shell input swipe 540 1600 540 700
     sleep 2
@@ -447,7 +447,7 @@ if [ -n "$C5" ] && [ "$C5" -ge 29 ]; then pass "reset restores sample journey ($
 say "journey 8b: import pasted JSON (records travel, attachment references skipped)"
 fg
 tap "Data" && sleep 2
-if tap "Paste JSON here"; then
+if tap_scroll "Paste JSON here"; then
   # Long input-text strings get mangled by GBoard prediction, and keyevent
   # chords do not apply SHIFT on this build. Single-char input text calls
   # give prediction no context to rewrite - deterministic on the emulator.
