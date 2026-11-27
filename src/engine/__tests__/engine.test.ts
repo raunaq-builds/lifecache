@@ -298,3 +298,36 @@ test('inference ids are deterministic and a covering stay is cited, not duplicat
   const rest = inferGaps(DEMO, NOW).find((s) => /rest/i.test(s.title))!;
   assert.ok(rest.confidence <= 0.6);
 });
+
+test('plan with a place is not confirmed by a record that cannot be tied to it', () => {
+  const t = new Date('2026-11-20T14:00:00+05:30').getTime();
+  const plan = mk({ id: 'P', type: 'calendar', title: 'Dinner at Olive', place: 'Olive Bar', timestamp: t, endTime: t + 3600000 });
+  const stray = mk({ id: 'S', type: 'photo', title: 'pic', timestamp: t + 600000 });
+  assert.equal(inferUnverifiedPlans([plan, stray], t + 86400000).length, 1);
+  const same = { ...stray, place: 'Olive Bar' };
+  assert.equal(inferUnverifiedPlans([plan, same], t + 86400000).length, 0);
+});
+
+test('a disputed fix does not anchor a travel inference', () => {
+  const inferred = inferGaps(DEMO, NOW);
+  const cons = detectContradictions(DEMO);
+  const bad = new Set(cons.flatMap((c) => c.signalIds));
+  for (const s of inferred.filter((x) => /likely travel/i.test(x.title))) {
+    assert.ok(!bad.has(s.id));
+  }
+});
+
+test('recap shows a multi-day plan on a covered day, labelled as a plan', () => {
+  const day = (d: string) => new Date(`2026-11-${d}T12:00:00+05:30`).getTime();
+  const stay = mk({ id: 'H', type: 'calendar', title: 'Hotel stay', timestamp: day('20'), endTime: day('23'), place: 'Hotel Aketa' });
+  const photo = mk({ id: 'F', type: 'photo', title: 'View', timestamp: day('21') });
+  const recap = buildDayRecap(day('21'), [stay, photo], day('25'), 'Asia/Calcutta');
+  assert.ok(recap.lines.some((l) => /Continuing plan: Hotel stay/.test(l) && /not proof/.test(l)));
+});
+
+test('ask: a multi-day plan is found for a day it covers', () => {
+  const d = (x: string) => new Date(`2026-11-${x}T12:00:00+05:30`).getTime();
+  const stay = mk({ id: 'H2', type: 'calendar', title: 'Hotel stay', timestamp: d('20'), endTime: d('23') });
+  const a = answerQuery('what happened on 21 Nov', [stay], d('25'));
+  assert.ok(JSON.stringify(a).includes('Hotel stay'));
+});

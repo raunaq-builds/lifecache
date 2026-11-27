@@ -73,6 +73,15 @@ export function buildDayRecap(dayTs: number, all: Signal[], now: number, tz?: st
   );
   const allEvidence = all.filter((s) => s.source !== 'inferred');
   const inferred = [...inferGaps(allEvidence, now), ...inferUnverifiedPlans(allEvidence, now)].filter((s) => dayKeyInZone(s.timestamp, zone) === key);
+  // Plans that start on an earlier day but are still running are shown on the days they cover,
+  // labelled as a plan: a calendar entry is not proof anyone was there.
+  const carried = allEvidence.filter(
+    (s) =>
+      s.type === 'calendar' &&
+      s.endTime != null &&
+      dayKeyInZone(s.timestamp, zone) < key &&
+      dayKeyInZone(s.endTime, zone) >= key,
+  );
   const clusters = clusterSignals(evidence);
   const places = [...new Set(evidence.map((s) => s.place).filter(Boolean))] as string[];
   const km = distTravelledKm(evidence);
@@ -92,6 +101,9 @@ export function buildDayRecap(dayTs: number, all: Signal[], now: number, tz?: st
       text: `${span} · ${c.title}${c.signals.length > 1 ? ` (${c.signals.length} signals)` : ''}`,
     };
   });
+  for (const c of carried) {
+    timed.push({ ts: dayTs - 1, rank: -1, text: `Continuing plan: ${c.title}${c.place ? ` at ${c.place}` : ''} (calendar plan, not proof of presence)` });
+  }
   for (const inf of inferred) {
     const span = inf.endTime
       ? `${fmtTimeZ(inf.timestamp, zone)} – ${fmtTimeZ(inf.endTime, zone)}`

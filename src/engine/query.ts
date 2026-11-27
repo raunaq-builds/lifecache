@@ -174,7 +174,12 @@ export function answerQuery(raw: string, all: Signal[], now: number): QueryAnswe
   const q = parseQuery(raw, now);
   let pool = all;
   if (q.dayFrom != null && q.dayTo != null) {
-    pool = pool.filter((s) => s.timestamp >= q.dayFrom! && s.timestamp < q.dayTo!);
+    // A calendar span that began earlier but is still running belongs to the days it covers (as a plan).
+    pool = pool.filter(
+      (s) =>
+        (s.timestamp >= q.dayFrom! && s.timestamp < q.dayTo!) ||
+        (s.type === 'calendar' && s.endTime != null && s.timestamp < q.dayFrom! && s.endTime >= q.dayFrom!),
+    );
   }
   let matched = pool;
   const unsupported: string[] = [];

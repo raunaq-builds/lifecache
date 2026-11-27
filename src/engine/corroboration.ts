@@ -126,6 +126,22 @@ const idFor = (kind: string, from: number, id: string) => `inf-${kind}-${from}-$
 /** Record kinds that can show a person was at/doing the planned thing. Screenshots and app records say little about where someone was. */
 const CONFIRMING: SignalType[] = ['photo', 'location', 'voice', 'message', 'document'];
 
+/**
+ * A plan with a named place is only confirmed by a record that can be tied to that place:
+ * close coordinates, or the same place name. A record that says nothing about where it
+ * was does not confirm a plan that is about a place. A plan with no place is matched by time only.
+ */
+function tiedToPlace(plan: Signal, rec: Signal): boolean {
+  if (!plan.place) return true;
+  if (plan.lat != null && plan.lon != null && rec.lat != null && rec.lon != null) return haversineKm(plan, rec) <= CAL_MISMATCH_KM;
+  if (rec.place) {
+    const a = norm(plan.place);
+    const b = norm(rec.place);
+    return a === b || a.includes(b) || b.includes(a);
+  }
+  return false;
+}
+
 export function inferUnverifiedPlans(evidence: Signal[], now: number): Signal[] {
   const out: Signal[] = [];
   const known = knownPlaces(evidence);
@@ -142,7 +158,8 @@ export function inferUnverifiedPlans(evidence: Signal[], now: number): Signal[] 
         s.timestamp >= lo &&
         s.timestamp <= hi &&
         // When both know where they are, a record far from the plan does not confirm it.
-        !(c.lat != null && c.lon != null && s.lat != null && s.lon != null && haversineKm(c, s) > CAL_MISMATCH_KM),
+        !(c.lat != null && c.lon != null && s.lat != null && s.lon != null && haversineKm(c, s) > CAL_MISMATCH_KM) &&
+        tiedToPlace(c, s),
     );
     if (other) continue;
     out.push({
@@ -152,7 +169,7 @@ export function inferUnverifiedPlans(evidence: Signal[], now: number): Signal[] 
       endTime: c.endTime,
       tz: zoneOf(c),
       title: `Planned, not confirmed: ${c.title}`,
-      detail: 'Only the calendar entry exists. No photo, location, message or document backs it up. Inferred, not captured.',
+      detail: 'Only the calendar entry exists. No photo, location, message or document that can be tied to it backs it up. Inferred, not captured.',
       place: c.place,
       lat: c.lat,
       lon: c.lon,

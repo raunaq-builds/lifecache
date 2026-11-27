@@ -34,6 +34,8 @@ const idFor = (kind: string, from: number, to: number) => `inf-${kind}-${from}-$
 export function inferGaps(evidence: Signal[], now: number): Signal[] {
   const sorted = [...evidence].sort((a, b) => a.timestamp - b.timestamp);
   const out: Signal[] = [];
+  // A fix another record contradicts is not a safe anchor for a travel guess.
+  const disputed = new Set(detectContradictions(evidence).flatMap((c) => c.signalIds));
   // Anchor movement to the last fix that actually has coordinates,
   // so a coord-less voice note in between does not hide a drive leg.
   let prevFix: Signal | undefined;
@@ -68,11 +70,13 @@ export function inferGaps(evidence: Signal[], now: number): Signal[] {
       updatedAt: now,
     };
 
+    // If a calendar entry covers the whole window, say so: the window is not "empty" of records,
+    // but the entry is a plan, not proof of presence.
+    const stay = sorted.find(
+      (c) => c.type === 'calendar' && !c.allDay && c.endTime != null && c.timestamp <= silentFrom && c.endTime >= next.timestamp,
+    );
+    const stayNote = stay ? ` The calendar has "${stay.title}" covering this time. That is a plan, not proof of presence.` : '';
     if (spansNight(prev.timestamp, next.timestamp, zoneOf(prev))) {
-      // If a calendar stay covers the whole window, say the inference fits it instead of presenting a second, unrelated guess.
-      const stay = sorted.find(
-        (c) => c.type === 'calendar' && !c.allDay && c.endTime != null && c.timestamp <= silentFrom && c.endTime >= next.timestamp,
-      );
       out.push({
         ...base,
         type: 'location',
@@ -85,7 +89,7 @@ export function inferGaps(evidence: Signal[], now: number): Signal[] {
         lon: prev.lon,
         confidence: 0.6,
       });
-    } else if (moved > 3) {
+    } else if (moved > 3 && !disputed.has(prev.id) && !disputed.has(next.id) && !(prevFix && disputed.has(prevFix.id))) {
       out.push({
         ...base,
         type: 'location',
@@ -100,7 +104,10 @@ export function inferGaps(evidence: Signal[], now: number): Signal[] {
         ...base,
         type: 'app',
         title: 'Unaccounted time',
-        detail: `${(gap / 3600000).toFixed(1)}h with no captured signals. Nothing is assumed about this window.`,
+        detail:
+          moved > 3
+            ? `${(gap / 3600000).toFixed(1)}h with no captured signals. A fix next to this window is disputed, so no travel is assumed.${stayNote}`
+            : `${(gap / 3600000).toFixed(1)}h with no captured signals. Nothing is assumed about this window.${stayNote}`,
         place: prev.place,
         confidence: 0.35,
       });
