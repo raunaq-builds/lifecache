@@ -69,6 +69,7 @@ const RAW_GROUPS: string[][] = [
 const GROUPS: string[][] = RAW_GROUPS.map((g) => g.map(stem));
 /** Very common verbs and generic nouns that carry no topic. Everything else in a question must appear in some record. */
 const GENERIC = new Set('take took make made get got go went come came give gave put set see saw look find found use used need want know think say said tell told ask asked hear heard send sent help leave left stop stopped start started end ended keep kept let try tried work worked call called show showed plan planned buy bought order ordered eat ate time hour hours minute minutes day days night week long far near problem issue thing things charge charged charges recommend recommended suggest suggested save saved record recordings recording note notes total contact anyone anything everything someone something any all some more most other another also over after before between since while kya aaya hua kiya'.split(' ').map((x) => stem(x)));
+const DATE_WORDS = new Set('yesterday today tomorrow ago morning evening afternoon tonight weekend month year'.split(' '));
 const PEOPLE = ['family', 'friend', 'group', 'mom', 'papa', 'ghar', ...GROUPS[1]];
 const groupOf = (s: string) => GROUPS.find((g) => g.includes(s)) ?? [s];
 const STOP = new Set('a an the i me my we did do does is was were are of to in on at for and or what which who when where how much many any there it that this with from by be have had has show tell about'.split(' '));
@@ -125,7 +126,7 @@ export function semanticAnswer(
   {
     const raw = words(question).filter((w) => !STOP.has(w));
     for (const w of raw) {
-      if (/\d/.test(w)) continue;
+      if (/\d/.test(w) || MONTH_RE.test(w) || DAY_RE.test(w) || DATE_WORDS.has(w)) continue;
       const st = stem(w);
       const g = groupOf(st);
       const grouped = g.length > 1;
