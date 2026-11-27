@@ -347,6 +347,8 @@ if tap_switch 1; then
   shot r33_location_on.png
   for g in 1 2 3; do inject_loc 77.2$g 28.6$g; sleep 25; done
   adb shell dumpsys location > "$OUT/dumpsys_location.txt" 2>&1 || true
+  adb shell dumpsys package app.lifecache.mobile 2>/dev/null | grep -E "ACCESS_(FINE|COARSE|BACKGROUND)_LOCATION|FOREGROUND_SERVICE" > "$OUT/perms.txt" || true
+  adb shell dumpsys activity services app.lifecache.mobile 2>/dev/null | grep -iE "ServiceRecord|isForeground|foregroundServiceType" | head -10 > "$OUT/services.txt" || true
   grep -iE "app.lifecache|gps provider|network provider|fused provider|test" "$OUT/dumpsys_location.txt" | head -12 | tee -a "$RES"
   adb logcat -d | grep -E "LC-LOC" | tail -12 | tee -a "$RES" || true
   tap "Timeline" && sleep 3

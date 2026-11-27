@@ -21,18 +21,7 @@ export const LOCATION_TASK = 'lifecache-location-updates';
 
 // TaskManager tasks must be defined at module scope so the headless
 // background runtime registers them before events arrive.
-TaskManager.defineTask(LOCATION_TASK, async ({ data, error }) => {
-  // [LC-LOC] lines separate scheduler delivery, consent gate and save result.
-  console.warn(`[LC-LOC] task fired error=${error ? String((error as unknown as { message?: string }).message) : 'none'}`);
-  if (error) return;
-  // Consent/pause is re-checked on every event: a task event can land just
-  // after the user paused, and it must not write.
-  const active = isCaptureActive('location');
-  const { locations } = (data ?? {}) as { locations?: Location.LocationObject[] };
-  console.warn(`[LC-LOC] events=${locations?.length ?? 0} captureActive=${active}`);
-  if (!active) return;
-  const loc = locations?.[0];
-  if (!loc) return;
+async function saveLocation(loc: Location.LocationObject): Promise<boolean> {
   try {
     await store.add({
       type: 'location',
@@ -45,10 +34,26 @@ TaskManager.defineTask(LOCATION_TASK, async ({ data, error }) => {
       confidence: 0.9,
     });
     console.warn(`[LC-LOC] saved lat=${loc.coords.latitude} lon=${loc.coords.longitude}`);
+    return true;
   } catch (e) {
     console.warn(`[LC-LOC] save failed: ${String((e as Error)?.message)}`);
-    return;
+    return false;
   }
+}
+
+TaskManager.defineTask(LOCATION_TASK, async ({ data, error }) => {
+  // [LC-LOC] lines separate scheduler delivery, consent gate and save result.
+  console.warn(`[LC-LOC] task fired error=${error ? String((error as unknown as { message?: string }).message) : 'none'}`);
+  if (error) return;
+  // Consent/pause is re-checked on every event: a task event can land just
+  // after the user paused, and it must not write.
+  const active = isCaptureActive('location');
+  const { locations } = (data ?? {}) as { locations?: Location.LocationObject[] };
+  console.warn(`[LC-LOC] events=${locations?.length ?? 0} captureActive=${active}`);
+  if (!active) return;
+  const loc = locations?.[0];
+  if (!loc) return;
+  if (!(await saveLocation(loc))) return;
   await syncControlNotification();
 });
 
@@ -97,6 +102,27 @@ export async function startLocationCapture(): Promise<boolean> {
     },
   });
   await syncControlNotification();
+  // First fix right after the user turns capture on: records one position now
+  // instead of waiting for the OS schedule, and logs whether the provider
+  // answers at all ([LC-LOC] lines separate provider, delivery and save).
+  void (async () => {
+    try {
+      const perms = await Location.getForegroundPermissionsAsync();
+      console.warn(`[LC-LOC] started; fg=${perms.granted} bg=${(await Location.getBackgroundPermissionsAsync()).granted} hasStarted=${await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)}`);
+      const fix = await Promise.race([
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+        new Promise<null>((res) => setTimeout(() => res(null), 20000)),
+      ]);
+      if (!fix) {
+        console.warn('[LC-LOC] first fix: provider returned nothing in 20s');
+        return;
+      }
+      console.warn(`[LC-LOC] first fix ok lat=${fix.coords.latitude} lon=${fix.coords.longitude}`);
+      if (isCaptureActive('location')) await saveLocation(fix);
+    } catch (e) {
+      console.warn(`[LC-LOC] first fix failed: ${String((e as Error)?.message)}`);
+    }
+  })();
   return true;
 }
 
