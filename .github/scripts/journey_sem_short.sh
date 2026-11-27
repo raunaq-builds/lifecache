@@ -356,6 +356,10 @@ if tap_scroll "Download search model"; then
     [ -z "$q" ] && continue
     n=$((n+1)); ask_q "$(printf '%02d' $n)" "$q" </dev/null
   done 3< .github/scripts/sem_ui_questions_short.txt
+  say "larger system font (1.4x): hotel question again"
+  adb shell settings put system font_scale 1.4 </dev/null; sleep 4
+  ask_q "FS" "Which hotel did we stay at?"
+  adb shell settings put system font_scale 1.0 </dev/null
   kill $REC_PID 2>/dev/null || true; adb shell pkill -2 screenrecord </dev/null 2>/dev/null || true; sleep 3
   for k in 1 2 3 4 5; do adb pull /sdcard/sem_demo_$k.mp4 evidence/sem_demo_$k.mp4 >/dev/null 2>&1 || true; done
   say "full batch in one session (hook: lcsembatch)"

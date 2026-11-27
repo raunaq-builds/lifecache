@@ -77,3 +77,21 @@ test('stem: short tokens stay whole', () => {
   assert.equal(stem('stays'), 'stay');
   assert.equal(stem('repaired'), 'repair');
 });
+
+test('semantic: an explicit meal is not matched to a different meal', () => {
+  const vecs = new Map(sig.map((s) => [s.id, unit(0)])); // identical vectors: only the rules can separate records
+  const r = semanticAnswer('Where did I stop for dinner?', sig, NOW, unit(0), vecs);
+  assert.ok(r.shown.every((s) => !/lunch/i.test(`${s.title} ${s.detail ?? ''}`)));
+});
+
+test('semantic: a question about an absent topic (flight) abstains even with a perfect vector match', () => {
+  const vecs = new Map(sig.map((s) => [s.id, unit(0)]));
+  const r = semanticAnswer('Is there any flight booking?', sig, NOW, unit(0), vecs);
+  assert.equal(r.mode, 'abstain');
+});
+
+test('semantic: "first night" does not pull in "First movement of the day"', () => {
+  const vecs = new Map(sig.map((s) => [s.id, unit(0)]));
+  const r = semanticAnswer('Where did I sleep on the first night?', sig, NOW, unit(0), vecs);
+  assert.ok(r.shown.every((s) => !/first movement/i.test(`${s.title} ${s.detail ?? ''}`)));
+});

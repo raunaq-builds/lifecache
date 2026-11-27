@@ -70,6 +70,9 @@ const GROUPS: string[][] = RAW_GROUPS.map((g) => g.map(stem));
 /** Very common verbs and generic nouns that carry no topic. Everything else in a question must appear in some record. */
 const GENERIC = new Set('take took make made get got go went come came give gave put set see saw look find found use used need want know think say said tell told ask asked hear heard send sent help leave left stop stopped start started end ended keep kept let try tried work worked call called show showed plan planned buy bought order ordered eat ate time hour hours minute minutes day days night week long far near problem issue thing things charge charged charges recommend recommended suggest suggested save saved record recordings recording note notes total contact anyone anything everything someone something any all some more most other another also over after before between since while kya aaya hua kiya'.split(' ').map((x) => stem(x)));
 const DATE_WORDS = new Set('yesterday today tomorrow ago morning evening afternoon tonight weekend month year'.split(' '));
+const SOFT = new Set('first last trip day night time during made along around near way week weekend today yesterday tomorrow kal aaj parso'.split(' '));
+/** Mutually exclusive choices: an explicit one in the question must not be matched to a record that names a different one. */
+const MEALS = ['breakfast', 'lunch', 'dinner', 'supper'].map(stem);
 const PEOPLE = ['family', 'friend', 'group', 'mom', 'papa', 'ghar', ...GROUPS[1]];
 const groupOf = (s: string) => GROUPS.find((g) => g.includes(s)) ?? [s];
 const STOP = new Set('a an the i me my we did do does is was were are of to in on at for and or what which who when where how much many any there it that this with from by be have had has show tell about'.split(' '));
@@ -149,14 +152,18 @@ export function semanticAnswer(
   const idfN = pool.length;
   const idf = (w: string) => Math.log(1 + idfN / (1 + rstems.filter((st) => groupOf(w).some((x) => st.has(x))).length));
   const needAmt = asksAmount(question);
+  const qsC = words(question).filter((w) => !STOP.has(w) && !SOFT.has(w)).map(stem);
+  const qsCov = qsC.length ? qsC : qs;
+  const qMeals = MEALS.filter((m) => qs.includes(m));
   const asksWho = /\b(who|kisko|kisse|kaun)\b/i.test(question);
   const sc = pool
     .map((s, i) => ({ s, st: rstems[i], v: vecs.get(s.id) }))
     .filter((x): x is { s: Signal; st: Set<string>; v: number[] } => !!x.v)
     .filter((x) => !needAmt || hasAmount(x.s))
+    .filter((x) => !qMeals.length || qMeals.some((m) => x.st.has(m)) || !MEALS.some((m) => x.st.has(m)))
     .map((x) => {
       let hit = 0, tot = 0;
-      for (const w of qs) { const wt = idf(w); tot += wt; hit += wt * hitW(w, x.st); }
+      for (const w of qsCov) { const wt = idf(w); tot += wt; hit += wt * hitW(w, x.st); }
       const cov = tot ? hit / tot : 0;
       const cos = dot(qVec, x.v);
       return { s: x.s, cos, cov, score: 0.6 * cos + 0.4 * cov + (asksWho && PEOPLE.some((p) => x.st.has(p)) ? 0.08 : 0) };
@@ -176,6 +183,10 @@ export function semanticAnswer(
   if (!(top.cos >= STRONG_COS || (top.cov >= LEX_COV && top.cos >= LEX_MIN_COS))) {
     return { mode: 'abstain', shown: [], scores: [], reason: 'No record supports an answer to this question.' };
   }
-  const keep = sc.filter((x) => top.score - x.score <= TIE).slice(0, SEM_MAX);
+  const topicalHit = (x: { s: Signal }) => {
+    const st = rstems[rIdx.get(x.s.id) ?? 0];
+    return qs.filter((w) => !groupOf(w).includes('cost')).some((w) => hitW(w, st) > 0);
+  };
+  const keep = sc.filter((x, j) => top.score - x.score <= TIE && (j === 0 || (x.cov > 0 && (!needAmt || topicalHit(x))))).slice(0, SEM_MAX);
   return { mode: 'ranked', shown: keep.map((x) => x.s), scores: keep.map((x) => x.cos) };
 }
