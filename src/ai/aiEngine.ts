@@ -91,21 +91,33 @@ async function generate(system: string, user: string, truncated: boolean, record
   if (!(await ensureEngine()) || !ctx) throw new Error('Model unavailable');
   setState('busy');
   const started = Date.now();
+  let stage = 'start';
   try {
-    const fmt = (await ctx.getFormattedChat([
-      { role: 'system', content: system },
-      { role: 'user', content: user },
-    ])) as import('llama.rn').JinjaFormattedChatResult;
-    const res = await ctx.completion({
-      ...GEN_PARAMS,
-      prompt: fmt.prompt,
-      ...(fmt.chat_parser ? { chat_parser: fmt.chat_parser } : {}),
-      ...(fmt.generation_prompt ? { generation_prompt: fmt.generation_prompt } : {}),
-      ...(fmt.additional_stops?.length ? { stop: fmt.additional_stops } : {}),
-    });
+    stage = 'completion';
+    // Library-supported path: hand over chat messages and let llama.rn apply the
+    // model's template natively. A token callback is passed so streaming is wired.
+    let streamed = 0;
+    const res = await ctx.completion(
+      {
+        ...GEN_PARAMS,
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: user },
+        ],
+      },
+      () => {
+        streamed += 1;
+      },
+    );
+    stage = 'result';
     const ms = Date.now() - started;
     const tps = res.timings?.predicted_per_second ?? 0;
+    console.warn(`[LC-AI] ok tokens=${streamed} ms=${ms} tps=${tps}`);
     return { text: (res.text ?? '').trim(), tokensPerSec: tps, ms, truncatedInput: truncated, recordCount };
+  } catch (e) {
+    const err = e as { message?: string; stack?: string };
+    console.warn(`[LC-AI] FAIL stage=${stage} msg=${err?.message} stack=${(err?.stack ?? '').slice(0, 600)}`);
+    throw new Error(`${stage}: ${err?.message ?? 'unknown error'}`);
   } finally {
     setState(ctx ? 'idle' : 'error');
   }

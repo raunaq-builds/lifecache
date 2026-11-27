@@ -72,7 +72,9 @@ export async function startLocationCapture(): Promise<boolean> {
   if (!isCaptureActive('location')) return false;
   if (!(await hasLocationPermission())) return false;
   await Location.startLocationUpdatesAsync(LOCATION_TASK, {
-    accuracy: Location.Accuracy.Balanced,
+    // High uses GPS where available; Balanced relies on network/wifi fixes
+    // and delivered nothing on a device without them. Costs more battery.
+    accuracy: Location.Accuracy.High,
     // Best-effort cadence, tuned for battery. Not a guarantee: the OS may
     // deliver more or less often, and OEM killers can stop the service.
     timeInterval: 5 * 60 * 1000,
