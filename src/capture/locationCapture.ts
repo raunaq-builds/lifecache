@@ -109,8 +109,9 @@ export async function startLocationCapture(): Promise<boolean> {
     try {
       const perms = await Location.getForegroundPermissionsAsync();
       console.warn(`[LC-LOC] started; fg=${perms.granted} bg=${(await Location.getBackgroundPermissionsAsync()).granted} hasStarted=${await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)}`);
+      console.warn(`[LC-LOC] providers ${JSON.stringify(await Location.getProviderStatusAsync())}`);
       const fix = await Promise.race([
-        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High, mayShowUserSettingsDialog: false }),
         new Promise<null>((res) => setTimeout(() => res(null), 20000)),
       ]);
       if (!fix) {
