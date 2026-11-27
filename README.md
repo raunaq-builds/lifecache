@@ -104,12 +104,13 @@ feature is visible immediately. Reset or clear it from the Data tab.
   permanently, and the export cannot bring them back. Re-importing an
   export restores the record fields and reports how many attachment
   references were skipped.
-- Everything stays on this device: Android auto-backup is disabled in the
-  manifest (`allowBackup=false`), so records and files are not copied to
-  Google's cloud by the OS. Manual export via the Data tab is the only way
-  records leave the app, and it is records-only as above. OS-level device
-  migration tools that copy whole apps between phones are outside the
-  app's control.
+- The app never uploads records to a server: there is no account, no
+  backend, no analytics. Android cloud backup is disabled in the manifest
+  (`allowBackup=false`). Deliberate actions share selected data as
+  indicated: export copies records-only JSON to the clipboard, and opening
+  an attachment hands that one file to a viewer app you choose. OS-level
+  device migration tools that copy whole apps between phones are outside
+  the app's control.
 
 ## AI tooling disclosure
 
