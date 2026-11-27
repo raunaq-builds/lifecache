@@ -236,6 +236,11 @@ class Store {
    * device inside a time window: remove ones the device no longer has, update
    * ones that changed, add new ones. Records outside the window are untouched.
    */
+  /** Count of stored sensor records for an external prefix inside [from, to]. */
+  countExternal(prefix: string, from: number, to: number): number {
+    return this.signals.filter((s) => s.source === 'sensor' && s.externalId?.startsWith(prefix) && s.timestamp >= from && s.timestamp <= to).length;
+  }
+
   async syncExternal(prefix: string, from: number, to: number, inputs: NewSignal[]) {
     const byId = new Map(inputs.map((i) => [i.externalId!, i]));
     let removed = 0;

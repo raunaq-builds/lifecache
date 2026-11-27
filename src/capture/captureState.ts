@@ -21,6 +21,8 @@ export interface CaptureState {
   lastPhotoScan: number;
   /** Epoch ms of last calendar scan. */
   lastCalendarScan: number;
+  /** Consecutive scans that returned zero events while calendar records exist (deletion needs two). */
+  calendarEmptyStreak?: number;
 }
 
 export const defaultCaptureState = (): CaptureState => ({
@@ -78,6 +80,7 @@ export const setPauseAll = (v: boolean) => update({ pauseAll: v });
 export const setSourceEnabled = (src: 'location' | 'photos' | 'calendar', v: boolean) =>
   update({ sources: { ...state.sources, [src]: v } });
 export const setLastPhotoScan = (ts: number) => update({ lastPhotoScan: ts });
+export const setCalendarEmptyStreak = (n: number) => update({ calendarEmptyStreak: n });
 export const setLastCalendarScan = (ts: number) => update({ lastCalendarScan: ts });
 
 /** Effective enablement: consent AND toggle AND not paused. */

@@ -132,3 +132,11 @@ test('store: undefined fields never overwrite defaults; user-deleted device reco
   r = await st.syncExternal('cal:', T - 1000, T + 10_000_000, [mk2('a', 'New title', T)]);
   assert.equal(r.added, 0, 'user deleted it: it must stay deleted');
 });
+
+test('calendar: one empty answer never deletes imported entries; a second consecutive one does', async () => {
+  const { holdEmptyCalendarSync } = await import('../../capture/calendarMap');
+  assert.equal(holdEmptyCalendarSync(0, 3, 0), true, 'first empty scan with prior imports is held');
+  assert.equal(holdEmptyCalendarSync(0, 3, 1), false, 'second consecutive empty scan is accepted');
+  assert.equal(holdEmptyCalendarSync(0, 0, 0), false, 'nothing imported, nothing to protect');
+  assert.equal(holdEmptyCalendarSync(2, 3, 0), false, 'normal non-empty sync proceeds');
+});

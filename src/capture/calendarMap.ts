@@ -44,3 +44,13 @@ export function mapCalendarEvent(e: DeviceCalendarEvent): NewSignal | null {
     externalId: `cal:${key}`,
   } as NewSignal;
 }
+
+/**
+ * Guard against wiping imported calendar records on one empty answer.
+ * An empty event list while earlier imports exist could be a provider hiccup
+ * or a real "all deleted". Hold the first such scan; a second consecutive
+ * empty scan is accepted as real and the deletions go through.
+ */
+export function holdEmptyCalendarSync(eventCount: number, existingImported: number, emptyStreak: number): boolean {
+  return eventCount === 0 && existingImported > 0 && emptyStreak < 1;
+}

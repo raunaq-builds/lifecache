@@ -19,8 +19,8 @@ function cal(): typeof import('expo-calendar/legacy') | null {
   }
 }
 import { store } from '../store';
-import { isCaptureActive, setLastCalendarScan, isLoaded, loadCaptureState } from './captureState';
-import { mapCalendarEvent } from './calendarMap';
+import { isCaptureActive, setLastCalendarScan, isLoaded, loadCaptureState, getCaptureState, setCalendarEmptyStreak } from './captureState';
+import { mapCalendarEvent, holdEmptyCalendarSync } from './calendarMap';
 
 export const CALENDAR_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -114,6 +114,14 @@ async function run(): Promise<CalendarScanResult> {
   }
   // Re-check consent: it may have been withdrawn while the query ran.
   if (!isCaptureActive('calendar')) return { scanned: false, added: 0, reason: 'off' };
+  const streak = getCaptureState().calendarEmptyStreak ?? 0;
+  if (holdEmptyCalendarSync(inputs.length, store.countExternal('cal:', now - CALENDAR_LOOKBACK_MS, now), streak)) {
+    // Zero events while earlier imports exist: keep everything this time.
+    setCalendarEmptyStreak(streak + 1);
+    setLastCalendarScan(now);
+    return { scanned: true, added: 0, reason: 'empty-held' };
+  }
+  if (streak) setCalendarEmptyStreak(0);
   const r = await store.syncExternal('cal:', now - CALENDAR_LOOKBACK_MS, now, inputs);
   setLastCalendarScan(now);
   return { scanned: true, added: r.added, removed: r.removed, updated: r.updated };
