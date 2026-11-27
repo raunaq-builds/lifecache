@@ -19,7 +19,6 @@ import {
 } from '../capture/locationCapture';
 import { scanNewPhotos, reconcilePhotoScan } from '../capture/photoScan';
 import { scanCalendar } from '../capture/calendarScan';
-import * as Calendar from 'expo-calendar/legacy';
 import { setupNotificationControl, syncControlNotification } from '../capture/notificationControl';
 import * as MediaLibrary from 'expo-media-library/legacy';
 import * as Notifications from 'expo-notifications';
@@ -121,6 +120,14 @@ export function CaptureSection() {
     setBusy(true);
     try {
       if (v) {
+        let Calendar: typeof import('expo-calendar/legacy');
+        try {
+          Calendar = require('expo-calendar/legacy');
+        } catch {
+          setScanMsg('Calendar import is not available in this build.');
+          setSourceEnabled('calendar', false);
+          return;
+        }
         const p = await Calendar.requestCalendarPermissionsAsync();
         if (!p.granted) {
           setScanMsg('Calendar permission not granted. Calendar import stays off.');

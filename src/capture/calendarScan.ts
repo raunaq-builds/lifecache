@@ -10,7 +10,14 @@
  *   Re-scans skip anything already stored (stable externalId), so running
  *   it often is safe.
  */
-import * as Calendar from 'expo-calendar/legacy';
+/** Loaded lazily: an app build without the calendar native module must degrade, not crash at startup. */
+function cal(): typeof import('expo-calendar/legacy') | null {
+  try {
+    return require('expo-calendar/legacy');
+  } catch {
+    return null;
+  }
+}
 import { store } from '../store';
 import { isCaptureActive, setLastCalendarScan } from './captureState';
 import { mapCalendarEvent } from './calendarMap';
@@ -37,6 +44,8 @@ export function scanCalendar(): Promise<CalendarScanResult> {
 
 async function run(): Promise<CalendarScanResult> {
   if (!isCaptureActive('calendar')) return { scanned: false, added: 0, reason: 'off' };
+  const Calendar = cal();
+  if (!Calendar) return { scanned: false, added: 0, reason: 'unavailable' };
   const perm = await Calendar.getCalendarPermissionsAsync();
   if (!perm.granted) return { scanned: false, added: 0, reason: 'no-permission' };
   const now = Date.now();
