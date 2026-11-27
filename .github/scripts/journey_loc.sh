@@ -334,6 +334,7 @@ RC_B=$(rec_count)
 echo "records before location capture: $RC_B"
 tap "Data" && sleep 3
 for k in 1 2 3 4; do adb shell input swipe 540 600 540 1500; sleep 1; done
+inject_loc 77.2190 28.6239; sleep 2  # enable test providers BEFORE the app starts location
 if tap_switch 1; then
   sleep 6
   dump
