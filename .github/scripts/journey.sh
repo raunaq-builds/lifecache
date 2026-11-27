@@ -91,11 +91,23 @@ anr_guard(){
 }
 
 tap_scroll(){
-  # RN ScrollView does not expose off-screen children to uiautomator; scroll and retry once.
-  if tap "$1"; then return 0; fi
-  adb shell input swipe 540 1600 540 700
-  sleep 2
+  # RN ScrollView does not expose off-screen children to uiautomator; scroll and retry up to 3 times.
+  for i in 1 2 3; do
+    if tap "$1"; then return 0; fi
+    adb shell input swipe 540 1600 540 700
+    sleep 2
+  done
   tap "$1"
+}
+
+tap_retry(){
+  # Content that renders asynchronously (AI card after model check, chips
+  # after mount): retry a few times before declaring a miss.
+  for i in 1 2 3 4; do
+    if tap "$1"; then return 0; fi
+    sleep 3
+  done
+  return 1
 }
 
 kbd_off(){
@@ -205,8 +217,14 @@ ACT=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MA
 [ -z "$ACT" ] && ACT="$PKG/.MainActivity"
 echo "launcher: $ACT"
 adb shell am start -n "$ACT" || fail "am start"
-sleep 18
-anr_guard
+# Cold start with heavy native libs can take a while and the launcher may
+# ANR repeatedly; keep dismissing until the app's own screen is the dump.
+for i in $(seq 1 15); do
+  sleep 5
+  anr_guard
+  dump
+  if has "Your journey"; then break; fi
+done
 shot r01_first_launch.png
 tap "Got it" && sleep 3
 shot r02_timeline.png
@@ -216,6 +234,7 @@ echo "baseline record count: $C0"
 fg(){
   adb shell am start -n "$ACT" >/dev/null 2>&1
   sleep 4
+  anr_guard
   anr_guard
 }
 
@@ -732,10 +751,11 @@ if tap "Download model"; then
   else
     fail "on-device model downloaded in-app"
   fi
-  tap "Ask" && sleep 2
-  tap "What did I do yesterday?" || true
+  tap "Ask" && sleep 4
+  shot r38b_ask_ready.png
+  tap_retry "What did I do yesterday?" || true
   sleep 2
-  if tap "Generate AI answer"; then
+  if tap_retry "Generate AI answer"; then
     GEN_OK=0
     for i in $(seq 1 36); do
       sleep 10
@@ -756,7 +776,7 @@ if tap "Download model"; then
     fail "ask screen AI generate button"
   fi
   tap "Recap" && sleep 3
-  if tap "Generate AI answer"; then
+  if tap_retry "Generate AI answer"; then
     sleep 6
     if tap "Cancel"; then
       sleep 3
@@ -786,7 +806,7 @@ if [ -n "${ASKBOX_XY:-}" ]; then
   adb shell input keyevent KEYCODE_ENTER
   sleep 3
   kbd_off
-  if tap "Generate AI answer"; then
+  if tap_retry "Generate AI answer"; then
     U_OK=0
     for i in $(seq 1 24); do
       sleep 10

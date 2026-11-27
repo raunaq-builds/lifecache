@@ -106,8 +106,9 @@ export function TimelineScreen({
               things to know:{'\n\n'}
               1. Everything stays on this device. No account, no cloud, no
               tracking.{'\n'}
-              2. Nothing is captured on its own. Photos, documents and voice
-              notes are read only when you pick or record them.{'\n'}
+              2. Background capture is opt-in: location and new photos
+              record only after you turn them on in the Data tab, with a
+              visible notification and pause controls.{'\n'}
               3. Guesses are always labeled INFERRED and kept separate from
               real evidence.
             </Text>

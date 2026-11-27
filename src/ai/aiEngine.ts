@@ -78,7 +78,11 @@ export async function releaseEngine(): Promise<void> {
 }
 
 export function cancelGeneration(): void {
-  ctx?.stopCompletion().catch(() => {});
+  try {
+    ctx?.stopCompletion()?.catch(() => {});
+  } catch {
+    // no active context: cancel is a no-op
+  }
 }
 
 const GEN_PARAMS = { n_predict: 220, temperature: 0.2, top_p: 0.9 };
