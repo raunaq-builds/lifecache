@@ -6,6 +6,7 @@
 import { Signal } from '../types';
 import { MAX_CONTEXT_RECORDS, buildAskPrompt, buildRecapPrompt, validateAnswer, wantsWholeDay } from '../engine/aiPrompt';
 import { getModelStatus, modelPath, MODEL } from './modelManager';
+import { isSampleSignal } from '../data/demoSeed';
 
 export type EngineState = 'absent' | 'idle' | 'loading' | 'busy' | 'error';
 
@@ -160,12 +161,28 @@ async function generateInner(system: string, user: string, truncated: boolean, r
   }
 }
 
+/**
+ * Full input/output/verdict capture for SYNTHETIC demo records only (ids "demo-"),
+ * in short chunks so logcat does not truncate. Real user records are never logged.
+ */
+function diagSynthetic(used: Signal[], user: string, out: string, verdict: string | null) {
+  if (used.length === 0 || !used.every(isSampleSignal)) return;
+  const emit = (tag: string, body: string) => {
+    for (let i = 0; i < body.length; i += 700) console.warn(`[LC-AI-FULL] ${tag}[${i / 700}] ${body.slice(i, i + 700).replace(/\n/g, '\\n')}`);
+  };
+  emit('INPUT', user);
+  emit('OUTPUT', out);
+  console.warn(`[LC-AI-FULL] VERDICT ${verdict ?? 'accepted'}`);
+}
+
 export async function generateAskAnswer(question: string, records: Signal[], now: number): Promise<GenResult> {
   const p = buildAskPrompt(question, records, now);
   const used = [...records].sort((a, b) => a.timestamp - b.timestamp).slice(-MAX_CONTEXT_RECORDS);
   return generate(p.system, p.user, p.truncated, p.recordCount, (text, capped) => {
     const v = validateAnswer(text, used, { capped, mode: 'sentences', coverage: wantsWholeDay(question) });
-    return v.ok ? null : (v.reason ?? 'failed');
+    const verdict = v.ok ? null : (v.reason ?? 'failed');
+    diagSynthetic(used, p.user, text, verdict);
+    return verdict;
   });
 }
 

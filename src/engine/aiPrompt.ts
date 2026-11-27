@@ -92,7 +92,39 @@ export interface Validation {
 }
 
 const dateWords = (ts: number) => { const d = new Date(ts); return `${d.getDate()} ${d.toLocaleString('en-US', { month: 'long' })} ${d.toLocaleString('en-US', { month: 'short' })} ${d.toLocaleString('en-US', { weekday: 'long' })} ${d.toLocaleString('en-US', { weekday: 'short' })}`; };
-const ALLOWED = new Set(['left','texted','recorded','took','reached','drove','were','arrived','stopped','went','packed','saved','sent','called','near','while','started','headed','location','update','note','photo','voice','message','stayed','spent']);
+const MONTHS = ['january','february','march','april','may','june','july','august','september','october','november','december'];
+const WD = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+const MON_RE = '(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)';
+const WD_RE = '(?:(sunday|monday|tuesday|wednesday|thursday|friday|saturday|sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)\\.?,?\\s+)?';
+const DATE_A = new RegExp(`(?:\\bon\\s+)?${WD_RE}\\b${MON_RE}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:,?\\s+(\\d{4}))?,?`, 'gi');
+const DATE_B = new RegExp(`(?:\\bon\\s+)?${WD_RE}\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MON_RE}\\b(?:,?\\s+(\\d{4}))?,?`, 'gi');
+interface DateKey { day: number; mon: number; year: number; wd: number }
+const recDate = (s: Signal): DateKey => {
+  const z = zoneOf(s) ?? deviceZone();
+  const d = new Date(s.timestamp);
+  const f = (o: Intl.DateTimeFormatOptions) => d.toLocaleString('en-US', { timeZone: z, ...o });
+  return { day: Number(f({ day: 'numeric' })), mon: MONTHS.indexOf(f({ month: 'long' }).toLowerCase()), year: Number(f({ year: 'numeric' })), wd: WD.indexOf(f({ weekday: 'long' }).toLowerCase()) };
+};
+const monIdx = (m: string) => MONTHS.findIndex((x) => x.startsWith(m.toLowerCase().slice(0, 3)));
+const wdIdx = (w: string) => WD.findIndex((x) => x.startsWith(w.toLowerCase().slice(0, 3)));
+/** Removes spelled/ordinal dates ("on Friday, November 20th") after checking each equals a stored record date. */
+function stripDates(sen: string, recs: DateKey[]): { text: string; bad?: string } {
+  let bad: string | undefined;
+  const fix = (re: RegExp, order: 'md' | 'dm') => {
+    sen = sen.replace(re, (m: string, wd: string | undefined, a: string, b: string, yr: string | undefined) => {
+      const mon = monIdx(order === 'md' ? a : b);
+      const day = Number(order === 'md' ? b : a);
+      const ok = recs.some((r) => r.mon === mon && r.day === day && (!yr || Number(yr) === r.year) && (!wd || wdIdx(wd) === r.wd));
+      if (!ok && !bad) bad = m.trim();
+      return ' ';
+    });
+  };
+  fix(DATE_A, 'md');
+  fix(DATE_B, 'dm');
+  return { text: sen, bad };
+}
+const ALLOWED = new Set(['made','left','texted','recorded','took','reached','drove','were','arrived','stopped','went','packed','saved','sent','called','near','while','started','headed','location','update','note','photo','voice','message','stayed','spent']);
+const CONT_OK = new Set(['during','when','where','which','its','their','them','been','has','have','are','made','same','location','place','there','visit','record','saved']);
 const stemIn = (w: string, c: Set<string>) => [...c].some((x) => x.slice(0, 4) === w.slice(0, 4));
 const TIME_RE_SPLIT = /\b\d{1,2}:\d{2}\s?[ap]\.?m\.?/gi;
 const STOP = new Set(['you','the','and','then','later','was','were','had','went','they','for','with','from','that','this','your','about','also','after','before','got','did']);
@@ -133,11 +165,15 @@ export function validateAnswer(
     byTime.set(k, arr);
   }
   const byTimeFull = new Map<string, Set<string>[]>();
+  const byTimeRecs = new Map<string, Signal[]>();
   for (const s of records) {
     const k = normTime(fmtTimeZ(s.timestamp, zoneOf(s) ?? deviceZone()));
     const arr = byTimeFull.get(k) ?? [];
     { const tw = words(s.title).filter((w) => !STOP.has(w)); arr.push(new Set(tw.length ? tw : words(s.place ?? ''))); }
     byTimeFull.set(k, arr);
+    const ra = byTimeRecs.get(k) ?? [];
+    ra.push(s);
+    byTimeRecs.set(k, ra);
   }
   // Entity check: every capitalised word and every token with a digit must
   // appear somewhere in the supplied records (title, place, detail, people,
@@ -163,7 +199,25 @@ export function validateAnswer(
       }
     }
     const sentences = t.split(/(?<=[.!?])\s+|\n+/);
-    for (const sen of sentences) {
+    const recDates = records.map(recDate);
+    // Record-bound continuation: a sentence without its own time may restate only the
+    // text of the record(s) its preceding timed sentence was matched to.
+    let bound: Set<string> | null = null;
+    for (const sen0 of sentences) {
+      const sd = stripDates(sen0, recDates);
+      if (sd.bad) return { ok: false, reason: `it named a date ("${sd.bad}") that no record has` };
+      const sen = sd.text;
+      if (!/[A-Za-z0-9]/.test(sen)) continue;
+      if (!(sen.match(TIME_RE) ?? []).length && bound && contentWords(sen).length + (sen.match(/\d+/g) ?? []).length > 0) {
+        const toksC = sen.match(/[A-Za-z0-9][A-Za-z0-9'-]*/g) ?? [];
+        for (const tok of toksC) {
+          const w = tok.toLowerCase();
+          if (/\d/.test(w) ? !bound.has(w) : (w.length >= 3 && !STOP.has(w) && !CONT_OK.has(w) && !stemIn(w, bound))) {
+            return { ok: false, reason: `a sentence without a time used "${tok}", which is not in the record it follows` };
+          }
+        }
+        continue;
+      }
       const toks = sen.replace(TIME_RE, ' ').match(/[A-Za-z0-9][A-Za-z0-9'-]*/g) ?? [];
       toks.forEach((tok, idx) => {
         if (bad) return;
@@ -189,7 +243,12 @@ export function validateAnswer(
         const after = contentWords(firstClause);
         const seg = before.length === 0 ? after : after.length === 0 ? before : [...before, ...after];
         const cands = byTimeFull.get(normTime(times[k])) ?? [];
-        const ok = cands.some((rw) => rw.size === 0 || [...rw].some((w) => seg.some((x) => x.slice(0, 4) === w.slice(0, 4))));
+        const hits = cands.map((rw, ci) => ({ rw, ci })).filter(({ rw }) => rw.size === 0 || [...rw].some((w) => seg.some((x) => x.slice(0, 4) === w.slice(0, 4))));
+        const ok = hits.length > 0;
+        if (ok && k === times.length - 1) {
+          const recsAt = byTimeRecs.get(normTime(times[k])) ?? [];
+          bound = new Set(hits.flatMap(({ ci }) => { const r = recsAt[ci]; return r ? [r.title, r.place ?? '', r.detail ?? '', (r.people ?? []).join(' ')].join(' ').toLowerCase().match(/[a-z0-9]+/g) ?? [] : []; }));
+        }
         if (!ok) return { ok: false, reason: `the event next to ${times[k].trim()} does not match the record at that time` };
       }
     }

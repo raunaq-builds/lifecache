@@ -63,3 +63,35 @@ test('long details are truncated so context stays bounded', () => {
   assert.ok(line.length < 400);
   assert.match(line, /…/);
 });
+
+import { validateAnswer } from '../aiPrompt';
+
+const G1 = mk('g1', Date.parse('2026-11-20T12:30:00+05:30'), 'Sharma Motors garage visit', {
+  type: 'calendar', place: 'Muzaffarnagar', detail: 'Added to calendar while waiting. Radiator hose replaced.',
+});
+const G2 = mk('g2', Date.parse('2026-11-20T15:05:00+05:30'), 'Garage invoice PDF saved', {
+  type: 'document', place: 'Muzaffarnagar', detail: 'Rs 2,850. Paid UPI.',
+});
+const gv = (t: string) => validateAnswer(t, [G1, G2], { capped: false, mode: 'sentences', coverage: false });
+
+test('rt67 style: record-bound continuation sentences pass', () => {
+  assert.equal(gv('At 12:30 PM you had a garage visit at Muzaffarnagar — Added to calendar while waiting. Radiator hose replaced. At 3:05 PM you saved a garage invoice PDF at Muzaffarnagar — Rs 2,850. Paid UPI.').ok, true);
+});
+test('spelled/ordinal date equal to the stored date passes (rt70/rt65 style)', () => {
+  assert.equal(gv('At 12:30 PM on Friday, November 20th, a visit to Sharma Motors garage in Muzaffarnagar was made. The radiator hose was replaced during this visit.').ok, true);
+  assert.equal(gv('At 12:30 PM on Friday, November 20, you visited Sharma Motors garage in Muzaffarnagar.').ok, true);
+  assert.equal(gv('On 20th November at 12:30 PM you had a garage visit.').ok, true);
+});
+test('wrong date, wrong weekday and wrong year are rejected', () => {
+  assert.equal(gv('At 12:30 PM on November 21st you had a garage visit.').ok, false);
+  assert.equal(gv('At 12:30 PM on Thursday, November 20 you had a garage visit.').ok, false);
+  assert.equal(gv('At 12:30 PM on November 20, 2025 you had a garage visit.').ok, false);
+});
+test('continuation must come from the record it follows, not another record or invention', () => {
+  const r1 = gv('At 12:30 PM you had a garage visit at Muzaffarnagar. Paid UPI.');
+  assert.equal(r1.ok, false);
+  assert.equal(gv('At 3:05 PM you saved a garage invoice PDF. Radiator hose replaced.').ok, false);
+  assert.equal(gv('At 12:30 PM you had a garage visit. Rs 3,500.').ok, false);
+  assert.equal(gv('At 12:30 PM you had a garage visit. The mechanic was friendly.').ok, false);
+  assert.equal(gv('Radiator hose replaced.').ok, false);
+});
