@@ -332,6 +332,7 @@ sleep 14
 shot r10_after_restart.png
 if has "Voice smoke test" && has "Seeded photo smoke" && has "Your journey"; then
   pass "records persist across force-stop"
+  if has "Download on-device AI"; then fail "first-launch AI prompt does not return after Not now + relaunch"; else pass "first-launch AI prompt does not return after Not now + relaunch"; fi
 else
   fail "records persist across force-stop"
 fi
@@ -862,6 +863,39 @@ else
 fi
 else
   fail "download model button"
+fi
+
+say "journey 13: first-launch popup Download tap -> in-app download -> ready (fresh data)"
+adb shell pm clear "$PKG" >/dev/null 2>&1
+sleep 2
+adb shell am start -n "$ACT" >/dev/null 2>&1
+for i in $(seq 1 12); do sleep 5; anr_guard; dump; if has "Download on-device AI"; then break; fi; done
+shot r41_popup_fresh.png
+if has "Download on-device AI" && has "1.12 GB"; then
+  pass "fresh data: popup shown with size"
+  if tap "Download AI"; then
+    P_OK=0
+    for i in $(seq 1 60); do
+      sleep 10; dump
+      if has "Downloading" && [ "$i" = "2" ]; then shot r42_popup_progress.png; fi
+      if ! has "Download on-device AI"; then P_OK=1; break; fi
+      if has "Download failed" || has "Not enough free storage"; then break; fi
+    done
+    shot r43_popup_done.png
+    if [ "$P_OK" = "1" ]; then pass "popup Download: one tap, in-app, popup closes on completion"; else fail "popup Download did not complete"; fi
+    adb shell am force-stop "$PKG"; sleep 2
+    adb shell am start -n "$ACT" >/dev/null 2>&1; sleep 14; dump
+    shot r44_after_popup_download_relaunch.png
+    if has "Download on-device AI"; then fail "popup returned after download"; else pass "popup does not return after download + relaunch"; fi
+    tap "Data" && sleep 3
+    tap_scroll "On-device AI" || true
+    shot r45_data_ready.png
+    if has "READY"; then pass "model READY in Data tab after popup download (no manual steps)"; else fail "model READY in Data tab after popup download"; fi
+  else
+    fail "popup Download button not tappable"
+  fi
+else
+  fail "fresh data: popup shown with size"
 fi
 
 say "logcat"
