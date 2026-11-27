@@ -12,7 +12,7 @@ export const CORROBORATION_PAD_MS = 30 * 60 * 1000;
 export interface EventConfidence {
   /** 0..1. Agreement between independent kinds of records, not model certainty. */
   score: number;
-  label: 'single source' | 'corroborated' | 'well corroborated' | 'disputed';
+  label: 'one kind of record' | 'two kinds agree' | 'several kinds agree' | 'disputed';
   /** Plain-language reasons, shown to the user. */
   reasons: string[];
   sourceTypes: SignalType[];
@@ -41,7 +41,7 @@ export function eventConfidence(
   reasons.push(
     types.length === 1
       ? `Only one kind of record (${types[0]}).`
-      : `${types.length} kinds of records agree on this time window: ${types.join(', ')}.`,
+      : `${types.length} kinds of records fall in this time window: ${types.join(', ')}. They may still come from one source, so this is agreement, not proof.`,
   );
   const placed = ev.filter((s) => s.place).length;
   if (placed === 0) reasons.push('None of these records names a place.');
@@ -52,10 +52,10 @@ export function eventConfidence(
   const label: EventConfidence['label'] = disputed
     ? 'disputed'
     : types.length >= 3
-      ? 'well corroborated'
+      ? 'several kinds agree'
       : types.length === 2
-        ? 'corroborated'
-        : 'single source';
+        ? 'two kinds agree'
+        : 'one kind of record';
   return { score: Math.round(score * 100) / 100, label, reasons, sourceTypes: types, disputed };
 }
 

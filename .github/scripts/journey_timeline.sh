@@ -194,7 +194,7 @@ for k in 1 2 3 4 5 6 7 8; do
   cp "$OUT/ui.xml" "$OUT/ui_scroll_$k.xml"
 done
 if cat "$OUT"/ui_scroll_*.xml "$OUT/ui_contra.xml" | grep -qi "Event confidence"; then pass "event cards show 'Event confidence' with label"; else fail "event cards show Event confidence"; fi
-if cat "$OUT"/ui_scroll_*.xml | grep -qi "well corroborated"; then pass "a multi-source event reads 'well corroborated'"; else fail "well corroborated shown"; fi
+if cat "$OUT"/ui_scroll_*.xml | grep -qi "several kinds agree"; then pass "a multi-source event reads 'several kinds agree'"; else fail "several-kinds label shown"; fi
 if cat "$OUT"/ui_scroll_*.xml "$OUT/ui_contra.xml" | grep -qi "disputed"; then pass "the event hit by the contradiction reads 'disputed'"; else fail "disputed event shown"; fi
 if cat "$OUT"/ui_scroll_*.xml | grep -qiE "Likely rest|inferred"; then pass "inferred windows are labelled inferred"; else fail "inferred label"; fi
 tap "Recap" && sleep 3

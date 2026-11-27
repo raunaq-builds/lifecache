@@ -149,8 +149,8 @@ test('confidence: more independent record types means higher confidence, dispute
   ])[0];
   const c1 = eventConfidence(one);
   const c3 = eventConfidence(three);
-  assert.equal(c1.label, 'single source');
-  assert.equal(c3.label, 'well corroborated');
+  assert.equal(c1.label, 'one kind of record');
+  assert.equal(c3.label, 'several kinds agree');
   assert.ok(c3.score > c1.score);
   const disp = eventConfidence(three, [
     { id: 'x', signalIds: ['c'], kind: 'impossible-travel', reason: 'r', suggestion: 's' },
