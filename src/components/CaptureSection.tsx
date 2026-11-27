@@ -150,7 +150,9 @@ export function CaptureSection() {
         setSourceEnabled('calendar', false);
       }
     } catch (e) {
-      setScanMsg('Calendar import failed. Nothing was changed.');
+      const why = String((e as { message?: string } | null)?.message ?? e).slice(0, 140);
+      console.warn(`[LC-CAL] import failed: ${why}`);
+      setScanMsg(`Calendar import failed (${why}). Nothing was changed.`);
       setSourceEnabled('calendar', false);
     } finally {
       setBusy(false);
@@ -318,7 +320,7 @@ export function CaptureSection() {
                 <Text style={styles.name}>Calendar</Text>
                 <Text style={styles.meta}>
                   Reads entries from your phone calendar for the last 30 days (title, time, place text).
-                  Read-only: LifeCache never changes your calendar, and notes and guest lists are not read.
+                  LifeCache only reads: it never creates, edits or deletes calendar entries, and notes and guest lists are not read. (Android asks for read and write access in one prompt because of the calendar library; the app uses only the read calls.)
                   Imports again on app open.
                 </Text>
               </View>

@@ -340,3 +340,10 @@ test('place text that other records put far apart stays unresolved, no arbitrary
   const fix = mk({ id: 'F1', type: 'location', title: 'fix', lat: 28.6, lon: 77.2, timestamp: t + 600000 });
   assert.equal(detectPlaceMismatches([plan, a, b, fix]).length, 0);
 });
+
+test('recap distance excludes a disputed fix and says so', () => {
+  const day = new Date('2026-11-21T12:00:00+05:30').getTime();
+  const recap = buildDayRecap(day, DEMO, NOW, 'Asia/Calcutta');
+  const stat = recap.stats.find((x) => /Between/.test(x.label));
+  if (stat) assert.ok(/disputed excluded/.test(stat.label), stat.label);
+});

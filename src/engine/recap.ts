@@ -1,7 +1,7 @@
 import { EventCluster, Signal } from '../types';
 import { dayKeyInZone, dayStartInZone, deviceZone, fmtTimeZ, zoneOf } from './tz';
 import { clusterSignals, haversineKm } from './cluster';
-import { inferGaps } from './inference';
+import { inferGaps, detectContradictions } from './inference';
 import { inferUnverifiedPlans } from './corroboration';
 
 export function dayStart(ts: number): number {
@@ -84,7 +84,11 @@ export function buildDayRecap(dayTs: number, all: Signal[], now: number, tz?: st
   );
   const clusters = clusterSignals(evidence);
   const places = [...new Set(evidence.map((s) => s.place).filter(Boolean))] as string[];
-  const km = distTravelledKm(evidence);
+  // A fix another record contradicts must not feed a distance figure presented as fact.
+  const disputedIds = new Set(detectContradictions(allEvidence).flatMap((c) => c.signalIds));
+  const kmSignals = evidence.filter((s) => !disputedIds.has(s.id));
+  const droppedFixes = evidence.length - kmSignals.length;
+  const km = distTravelledKm(kmSignals);
   const typeCounts = new Map<string, number>();
   for (const s of evidence) typeCounts.set(s.type, (typeCounts.get(s.type) ?? 0) + 1);
 
@@ -128,7 +132,7 @@ export function buildDayRecap(dayTs: number, all: Signal[], now: number, tz?: st
   ];
   if (km > 0.5)
     stats.push({
-      label: 'Between recorded fixes (straight-line)',
+      label: droppedFixes > 0 ? 'Between fixes (straight-line, disputed excluded)' : 'Between recorded fixes (straight-line)',
       value: `${km.toFixed(0)} km`,
     });
   if (places.length) stats.push({ label: 'Places', value: places.slice(0, 3).join(', ') + (places.length > 3 ? ` +${places.length - 3}` : '') });
