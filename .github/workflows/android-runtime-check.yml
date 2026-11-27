@@ -19,6 +19,11 @@ on:
         required: false
         default: ''
         type: string
+      script:
+        description: 'journey script file name under .github/scripts'
+        required: false
+        default: 'journey.sh'
+        type: string
       package:
         description: 'Android package name'
         required: true
@@ -68,7 +73,7 @@ jobs:
           force-avd-creation: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 4096
           disable-animations: true
-          script: bash .github/scripts/journey.sh "${{ inputs.package }}"
+          script: bash .github/scripts/${{ inputs.script }} "${{ inputs.package }}"
 
       - name: Upload runtime evidence
         if: always()
