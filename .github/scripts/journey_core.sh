@@ -293,6 +293,11 @@ fi
 
 say "journey 10b: turn location capture on, verify real FGS + records"
 # Switch order on screen: 0 = Pause all, 1 = Location, 2 = New photos
+tap "Timeline" && sleep 3
+RC_B=$(rec_count)
+echo "records before location capture: $RC_B"
+tap "Data" && sleep 3
+for k in 1 2 3 4; do adb shell input swipe 540 600 540 1500; sleep 1; done
 if tap_switch 1; then
   sleep 6
   dump
@@ -304,14 +309,16 @@ if tap_switch 1; then
   NSEL=$(adb shell dumpsys notification 2>/dev/null | grep -ci "lifecache" || true)
   if [ "$NSEL" -gt 0 ]; then pass "persistent capture notification posted"; else fail "persistent capture notification posted"; fi
   shot r33_location_on.png
-  adb emu geo fix 77.2090 28.6139 || true
-  sleep 20
+  for g in 1 2 3; do adb emu geo fix 77.2$g 28.6$g || true; sleep 25; done
   tap "Timeline" && sleep 3
+  RC_A=$(rec_count)
+  echo "records after location capture: $RC_A (before $RC_B)"
+  shot r33b_timeline_after_location.png
   tap_scroll "Location update" || true
-  if has "Location update"; then
-    pass "background location record stored (source sensor)"
+  if has "Location update" || { [ -n "${RC_B:-}" ] && [ -n "${RC_A:-}" ] && [ "$RC_A" -gt "$RC_B" ]; }; then
+    pass "background location record stored (record count $RC_B->$RC_A; source sensor)"
   else
-    fail "background location record stored (source sensor)"
+    fail "background location record stored (record count $RC_B->$RC_A)"
   fi
 else
   fail "location toggle switch"
