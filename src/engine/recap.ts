@@ -103,9 +103,11 @@ export function buildDayRecap(dayTs: number, all: Signal[], now: number, tz?: st
     const readSigs = c.signals.filter((m) => m.contentRead?.status === 'read');
     const quotes = readSigs.flatMap((m) => (m.contentRead as NonNullable<typeof m.contentRead>).items.map((i) => i.quote)).slice(0, 3);
     const fromPicture = readSigs.some((m) => m.contentRead?.method === 'ocr');
+    const unreadN = c.signals.filter((m) => m.contentRead?.method === 'ocr' && m.contentRead.status === 'failed').length;
     const savedN = c.signals.filter((m) => m.timeBasis === 'saved').length;
     const extra =
       (quotes.length ? ` · ${fromPicture ? 'text read from a picture' : 'text in file'}: ${quotes.join(', ')} (quoted${fromPicture ? ', may be misread' : ''}, meaning not checked)` : '') +
+      (unreadN ? ` · text in ${unreadN} picture${unreadN > 1 ? 's' : ''} could NOT be read (retryable)` : '') +
       (savedN ? ` · ${savedN} saved-time record${savedN > 1 ? 's' : ''} (real time unknown)` : '');
     return {
       ts: c.start,

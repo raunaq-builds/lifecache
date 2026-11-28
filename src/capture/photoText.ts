@@ -7,7 +7,7 @@
  * (over the per-run cap, read failed, consent was off or paused, no recogniser) stays pending and is retried on a
  * later run, up to MAX_TRIES failures. Only records captured after the text source was switched on are read.
  */
-import { readImageText, ImageTextRecognizer } from '../engine/textRead';
+import { readImageText, ImageTextRecognizer, ContentRead } from '../engine/textRead';
 import type { Signal } from '../types';
 
 export const MAX_TEXT_READS_PER_RUN = 20;
@@ -28,6 +28,14 @@ export function nativeRecognizer(): ImageTextRecognizer | null {
 
 const READ_DETAIL = 'Text in the picture was read on this phone (it can be misread). Only exact quoted text is kept; what it means is not claimed';
 
+/** Records whose text read was given up: shown as failed and retryable. */
+export const isGivenUpTextRead = (s: Signal): boolean => (s.textReadTries ?? 0) >= MAX_TRIES && s.contentRead?.status === 'failed';
+
+/** Explicit user retry: clears the give-up so the queue picks the record up again. */
+export function retryPatch(): Partial<Signal> {
+  return { textReadTries: 0, textReadDone: false, contentRead: undefined };
+}
+
 export function isPendingTextRead(s: Signal, since: number): boolean {
   return (
     (s.type === 'photo' || s.type === 'screenshot') &&
@@ -39,6 +47,14 @@ export function isPendingTextRead(s: Signal, since: number): boolean {
     (s.textReadTries ?? 0) < MAX_TRIES &&
     s.createdAt >= since
   );
+}
+
+/** Visible, not silent: after the last try the record says the text was NOT read and can be retried. */
+export function giveUpRead(title: string, why: string): ContentRead {
+  return {
+    status: 'failed', method: 'ocr', fileName: title, charsRead: 0, truncated: false, items: [],
+    reason: `Text in this picture could NOT be read (${why}) after ${MAX_TRIES} tries. It is not processed. Use "Retry reading text" in Data to try again.`,
+  };
 }
 
 export interface TextReadDeps {
@@ -71,13 +87,13 @@ export async function processPendingPhotoText(d: TextReadDeps): Promise<number> 
       uri = null;
     }
     if (!uri) {
-      await d.update(s.id, { textReadTries: tries + 1 });
+      await d.update(s.id, { textReadTries: tries + 1, ...(tries + 1 >= MAX_TRIES ? { contentRead: giveUpRead(s.title, 'the file could not be opened') } : {}) });
       continue;
     }
     const r = await readImageText(s.title, uri, d.recognize);
     if (!d.allowed()) break; // consent withdrawn while reading: store nothing from this read
     if (r.status === 'failed') {
-      await d.update(s.id, { textReadTries: tries + 1 });
+      await d.update(s.id, { textReadTries: tries + 1, ...(tries + 1 >= MAX_TRIES ? { contentRead: giveUpRead(s.title, 'the reader failed') } : {}) });
     } else if (r.status === 'read' && r.items.length) {
       await d.update(s.id, { contentRead: r, textReadDone: true, detail: `${s.detail ?? ''}. ${READ_DETAIL}` });
     } else {

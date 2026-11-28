@@ -17,6 +17,7 @@ import {
   isLocationCaptureRunning,
   reconcileLocationCapture,
 } from '../capture/locationCapture';
+import { isGivenUpTextRead, retryPatch } from '../capture/photoText';
 import { scanNewPhotos, readPendingPhotoText, importEarlierPhotos, reconcilePhotoScan, getBackgroundScanStatus, BackgroundScanStatus } from '../capture/photoScan';
 import { scanCalendar } from '../capture/calendarScan';
 import { setupNotificationControl, syncControlNotification } from '../capture/notificationControl';
@@ -201,6 +202,18 @@ export function CaptureSection() {
     }
   };
 
+  const retryText = async () => {
+    setBusy(true);
+    try {
+      const failed = store.all.filter(isGivenUpTextRead);
+      for (const f of failed) await store.update(f.id, retryPatch());
+      const n = await readPendingPhotoText();
+      setScanMsg(failed.length ? `Retrying ${failed.length} picture${failed.length === 1 ? '' : 's'}; tried ${n} now.` : 'No pictures are waiting for a text retry.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const scanNow = async () => {
     setBusy(true);
     const r = await scanNewPhotos();
@@ -343,6 +356,11 @@ export function CaptureSection() {
                   onValueChange={(v) => { setSourceEnabled('photoText', v); if (v) void readPendingPhotoText(); }}
                 />
               </View>
+            ) : null}
+            {state.sources.photos && state.sources.photoText ? (
+              <Pressable style={[styles.btn, styles.btnGhost]} onPress={retryText} disabled={busy || state.pauseAll} accessibilityLabel="Retry reading text">
+                <Text style={[styles.btnText, styles.btnGhostText]}>Retry reading text</Text>
+              </Pressable>
             ) : null}
             {!photoPerm && state.sources.photos ? (
               <Text style={styles.warn}>System permission missing — photo scan cannot run. Open settings to grant it.</Text>

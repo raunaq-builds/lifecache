@@ -46,7 +46,7 @@ test('read failure is retried up to MAX_TRIES then given up, never marked read',
   const { list, deps } = harness([mk('a')], { text: () => { throw new Error('boom'); } });
   for (let i = 0; i < MAX_TRIES; i++) assert.equal(await processPendingPhotoText(deps), 1);
   assert.equal(list[0].textReadTries, MAX_TRIES);
-  assert.equal(list[0].contentRead, undefined);
+  assert.equal(list[0].contentRead?.status, 'failed'); // visible give-up, never 'read'
   assert.equal(list[0].textReadDone, undefined);
   assert.equal(await processPendingPhotoText(deps), 0);
 });
@@ -93,4 +93,17 @@ test('only picture records from the photo source, captured after the text source
   assert.equal(isPendingTextRead(mk('b', { type: 'location' } as Partial<Signal>), 0), false);
   assert.equal(isPendingTextRead(mk('c', { source: 'manual' } as Partial<Signal>), 0), false);
   assert.equal(isPendingTextRead(mk('d', { externalId: 'cal:1' }), 0), false);
+});
+
+import { isGivenUpTextRead, retryPatch } from '../../capture/photoText';
+test('give-up is visible as failed/retryable, and an explicit retry makes it pending again', async () => {
+  const { list, deps } = harness([mk('a')], { text: () => { throw new Error('boom'); } });
+  for (let i = 0; i < MAX_TRIES; i++) await processPendingPhotoText(deps);
+  assert.equal(isGivenUpTextRead(list[0]), true);
+  assert.equal(list[0].contentRead?.status, 'failed');
+  assert.match(list[0].contentRead?.reason ?? '', /NOT be read.*retry|could NOT be read/i);
+  assert.equal(isPendingTextRead(list[0], 0), false);
+  list[0] = { ...list[0], ...retryPatch() };
+  assert.equal(isPendingTextRead(list[0], 0), true);
+  assert.equal(isGivenUpTextRead(list[0]), false);
 });
