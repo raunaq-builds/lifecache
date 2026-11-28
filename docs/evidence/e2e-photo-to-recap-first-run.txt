@@ -1,0 +1,9 @@
+I ReactNativeJS: LC-E2E permission granted=true
+I ReactNativeJS: LC-E2E first scan scanned=true added=0
+I ReactNativeJS: LC-E2E saved asset id=1000000018 creationTime=0
+I ReactNativeJS: LC-E2E later scans added=1
+I ReactNativeJS: LC-E2E record title=Screenshot_LCTEST_invoice.png type=screenshot contentRead={"status":"read","method":"ocr","fileName":"Screenshot_LCTEST_invoice.png","charsRead":88,"truncated":false,"items":[{"kind":"amount","quote":"Rs 4,250.00","caution":"read from a picture, so a character may be misread"},{"kind":"date","quote":"12 Mar 2026","caution":"read from a picture, so a character may be misread"},{"kind":"time","quote":"6:30 PM","caution":"read from a picture, so a character may be misread"}]} tries=0 done=true
+I ReactNativeJS: LC-E2E recap-line 2:17 AM · Screenshot · text read from a picture: Rs 4,250.00, 12 Mar 2026, 6:30 PM (quoted, may be misread, meaning not checked) · 1 saved-time record (real time unknown)
+I ReactNativeJS: LC-E2E permission granted=true
+I ReactNativeJS: LC-E2E first scan scanned=true added=0
+I ReactNativeJS: LC-E2E saved asset id=1000000019 creationTime=0

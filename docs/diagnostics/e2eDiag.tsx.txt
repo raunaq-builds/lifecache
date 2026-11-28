@@ -1,0 +1,47 @@
+// DIAGNOSTIC ONLY (scratch copy, never in fix-core): photo -> scan -> text read -> store -> day recap on one synthetic fixture.
+import React, { useEffect, useState } from 'react';
+import { Text } from 'react-native';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as MediaLibrary from 'expo-media-library/legacy';
+import { store } from './store';
+import { loadCaptureState, setConsent, setSourceEnabled } from './capture/captureState';
+import { scanNewPhotos } from './capture/photoScan';
+import { buildDayRecap, dayStart } from './engine/recap';
+
+const PNG_B64 = '<base64 of docs/evidence/ocr-fixture-synthetic-invoice.png>';
+const log = (m: string) => console.log('LC-E2E ' + m);
+
+export default function E2eDiag() {
+  const [out, setOut] = useState('E2E: running');
+  useEffect(() => {
+    (async () => {
+      try {
+        await loadCaptureState();
+        if (!store.isReady) await store.load(() => []);
+        const perm = await MediaLibrary.requestPermissionsAsync();
+        log('permission granted=' + perm.granted);
+        if (!perm.granted) { setOut('E2E: no permission'); return; }
+        setConsent(true); setSourceEnabled('photos', true); setSourceEnabled('photoText', true);
+        const r0 = await scanNewPhotos();
+        log('first scan scanned=' + r0.scanned + ' added=' + r0.added);
+        await new Promise((r) => setTimeout(r, 2500));
+        const uri = (FileSystem.cacheDirectory ?? '') + 'Screenshot_LCTEST_invoice.png';
+        await FileSystem.writeAsStringAsync(uri, PNG_B64, { encoding: FileSystem.EncodingType.Base64 });
+        const asset = await MediaLibrary.createAssetAsync(uri);
+        log('saved asset id=' + asset.id + ' creationTime=' + asset.creationTime);
+        let added = 0;
+        for (let i = 0; i < 4; i++) { const r = await scanNewPhotos(); added += r.added; await new Promise((x) => setTimeout(x, 2500)); }
+        log('later scans added=' + added);
+        const sigs = store.all.filter((s) => s.externalId?.startsWith('photo:'));
+        for (const s of sigs) log('record title=' + s.title + ' type=' + s.type + ' contentRead=' + JSON.stringify(s.contentRead ?? null) + ' tries=' + (s.textReadTries ?? 0) + ' done=' + !!s.textReadDone);
+        const rec = buildDayRecap(dayStart(Date.now()), store.all, Date.now());
+        for (const l of rec.lines) log('recap-line ' + l);
+        setOut('E2E done: ' + sigs.length + ' record(s)');
+      } catch (e) {
+        log('FAILED ' + String(e));
+        setOut('E2E FAILED: ' + String(e));
+      }
+    })();
+  }, []);
+  return <Text style={{ position: 'absolute', top: 40, left: 8, right: 8, zIndex: 99, backgroundColor: '#ffeeaa', color: '#000', fontSize: 11 }}>{out}</Text>;
+}
