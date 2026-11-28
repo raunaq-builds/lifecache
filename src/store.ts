@@ -62,6 +62,7 @@ export interface NewSignal {
   tz?: string;
   externalId?: string;
   allDay?: boolean;
+  timeBasis?: 'saved';
   endTime?: number;
   attachmentUri?: string;
   attachmentName?: string;

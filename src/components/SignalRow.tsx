@@ -49,10 +49,14 @@ export function SignalRow({
           </Text>
           <SourceBadge inferred={inferred} />
           {isSampleSignal(signal) ? <Badge label="SAMPLE" color={theme.textDim} /> : null}
+          {signal.timeBasis === 'saved' ? <Badge label="SAVE TIME" color={theme.inferred} /> : null}
         </View>
         <Text style={styles.title} numberOfLines={compact ? 1 : 2}>
           {signal.title}
         </Text>
+        {signal.timeBasis === 'saved' ? (
+          <Text style={styles.place}>Time shown is when the file was saved to this phone, not when it was taken.</Text>
+        ) : null}
         {signal.place ? (
           <Text style={styles.place}>📍 {signal.place}</Text>
         ) : null}

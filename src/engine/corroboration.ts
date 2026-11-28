@@ -12,7 +12,7 @@ export const CORROBORATION_PAD_MS = 30 * 60 * 1000;
 export interface EventConfidence {
   /** 0..1. Agreement between independent kinds of records, not model certainty. */
   score: number;
-  label: 'one kind of record' | 'two kinds agree' | 'several kinds agree' | 'plan only' | 'disputed';
+  label: 'one kind of record' | 'two kinds agree' | 'several kinds agree' | 'plan only' | 'save time only' | 'disputed';
   /** Plain-language reasons, shown to the user. */
   reasons: string[];
   sourceTypes: SignalType[];
@@ -33,18 +33,24 @@ export function eventConfidence(
   const ev = cluster.signals.filter((s) => s.source !== 'inferred');
   // A calendar entry is a plan, not proof the event happened, so it never
   // counts toward agreement; it is only mentioned.
-  const types = [...new Set(ev.filter((s) => s.type !== 'calendar').map((s) => s.type))];
+  // Records with no capture date carry the time they were SAVED to the phone.
+  // Sharing a save minute is not agreement, so they never count as a kind.
+  const savedOnly = ev.filter((s) => s.timeBasis === 'saved');
+  const types = [...new Set(ev.filter((s) => s.type !== 'calendar' && s.timeBasis !== 'saved').map((s) => s.type))];
   const hasPlan = ev.some((s) => s.type === 'calendar');
   const ids = new Set(ev.map((s) => s.id));
   const disputed = contradictions.some((c) => c.signalIds.some((id) => ids.has(id)));
-  const base = types.length === 0 ? 0.3 : types.length >= 4 ? 0.9 : types.length === 3 ? 0.82 : types.length === 2 ? 0.7 : 0.5;
+  const base = types.length === 0 ? (savedOnly.length ? 0.2 : 0.3) : types.length >= 4 ? 0.9 : types.length === 3 ? 0.82 : types.length === 2 ? 0.7 : 0.5;
   const meanConf = ev.length ? ev.reduce((a, s) => a + s.confidence, 0) / ev.length : 0;
   let score = Math.min(0.95, base * (0.6 + 0.4 * meanConf));
   const reasons: string[] = [];
   if (hasPlan) reasons.push('Includes a calendar entry. A plan is not proof it happened, so it is not counted as agreement.');
+  if (savedOnly.length) reasons.push(`${savedOnly.length} record${savedOnly.length > 1 ? 's have' : ' has'} no capture date. Its time is when the file was saved to this phone, not when it was taken, so it is not counted as agreement.`);
   reasons.push(
     types.length === 0
-      ? 'Only a calendar entry: planned, nothing else confirms it.'
+      ? savedOnly.length && !hasPlan
+        ? 'Only records with a save time: nothing confirms when this happened.'
+        : 'Only a calendar entry: planned, nothing else confirms it.'
       : types.length === 1
       ? `Only one kind of record (${types[0]}).`
       : `${types.length} kinds of records fall in this time window: ${types.join(', ')}. They may still come from one source, so this is agreement, not proof.`,
@@ -58,7 +64,9 @@ export function eventConfidence(
   const label: EventConfidence['label'] = disputed
     ? 'disputed'
     : types.length === 0
-      ? 'plan only'
+      ? savedOnly.length && !hasPlan
+        ? 'save time only'
+        : 'plan only'
       : types.length >= 3
       ? 'several kinds agree'
       : types.length === 2

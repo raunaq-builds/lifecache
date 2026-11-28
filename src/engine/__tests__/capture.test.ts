@@ -140,3 +140,17 @@ test('calendar: one empty answer never deletes imported entries; a second consec
   assert.equal(holdEmptyCalendarSync(0, 0, 0), false, 'nothing imported, nothing to protect');
   assert.equal(holdEmptyCalendarSync(2, 3, 0), false, 'normal non-empty sync proceeds');
 });
+
+test('save-time (undated) records are never counted as agreement and say so', async () => {
+  const { eventConfidence } = await import('../../capture/../engine/corroboration');
+  const mk = (id: string, type: any, extra: any = {}) => ({ id, type, timestamp: 1000, title: id, source: 'sensor', confidence: 0.5, createdAt: 0, updatedAt: 0, ...extra });
+  const cl = (signals: any[]) => ({ id: 'c', start: 1000, end: 1000, signals } as any);
+  const two = eventConfidence(cl([mk('a', 'photo', { timeBasis: 'saved' }), mk('b', 'screenshot', { timeBasis: 'saved' })]));
+  assert.equal(two.label, 'save time only');
+  assert.ok(two.score <= 0.2);
+  assert.ok(two.reasons.some((r) => /saved to this phone, not when it was taken/.test(r)));
+  const mixed = eventConfidence(cl([mk('a', 'photo', { timeBasis: 'saved' }), mk('c', 'location', { confidence: 0.9 })]));
+  assert.equal(mixed.label, 'one kind of record', 'a save-time photo does not make a second kind');
+  const real = eventConfidence(cl([mk('a', 'photo', { confidence: 0.9 }), mk('c', 'location', { confidence: 0.9 })]));
+  assert.equal(real.label, 'two kinds agree', 'dated records still corroborate');
+});

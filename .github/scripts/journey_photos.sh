@@ -246,7 +246,9 @@ for k in 0 1 2 3 4 5 6; do
   dump; cp "$OUT/ui.xml" "$OUT/ui_p_$k.xml"; shot p1${k}_timeline.png
   adb shell input swipe 540 1800 540 800 400; sleep 2
 done
-if cat "$OUT"/ui_p_*.xml | grep -q "LCTEST_gps_photo"; then pass "JPEG with GPS shown as a record"; else fail "JPEG record shown"; fi
+if cat "$OUT"/ui_p_*.xml | grep -q "LCTEST_gps_photo"; then pass "record named LCTEST_gps_photo.jpg shown (presence only; GPS extraction is NOT asserted)"; else fail "JPEG record shown"; fi
+if cat "$OUT"/ui_p_*.xml | grep -q "SAVE TIME"; then pass "undated records carry the visible SAVE TIME badge"; else fail "SAVE TIME badge visible on undated records"; fi
+if cat "$OUT"/ui_p_*.xml | grep -q "save time only"; then pass "cluster of undated records is labelled save time only, not two kinds agree"; else fail "cluster label save time only"; fi
 if cat "$OUT"/ui_p_*.xml | grep -q "Screenshot_LCTEST"; then pass "Screenshots-album PNG shown as a record"; else fail "screenshot record shown"; fi
 say "restart: no duplicates"
 adb shell am force-stop "$PKG"; sleep 2

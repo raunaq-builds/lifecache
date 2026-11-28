@@ -99,6 +99,7 @@ export function parseImport(text: string): ImportResult {
     valid.push({
       type: rec.type as SignalType,
       ...(endTime ? { endTime } : {}),
+      ...(rec.timeBasis === 'saved' ? { timeBasis: 'saved' as const } : {}),
       title: clip(rec.title.trim(), MAX_TITLE),
       timestamp: ts,
       tz,

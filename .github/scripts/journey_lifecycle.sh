@@ -246,7 +246,7 @@ for k in 0 1 2 3 4 5 6; do
   dump; cp "$OUT/ui.xml" "$OUT/ui_p_$k.xml"; shot p1${k}_timeline.png
   adb shell input swipe 540 1800 540 800 400; sleep 2
 done
-if cat "$OUT"/ui_p_*.xml | grep -q "LCTEST_gps_photo"; then pass "JPEG with GPS shown as a record"; else fail "JPEG record shown"; fi
+if cat "$OUT"/ui_p_*.xml | grep -q "LCTEST_gps_photo"; then pass "record named LCTEST_gps_photo.jpg shown (presence only; GPS extraction is NOT asserted)"; else fail "JPEG record shown"; fi
 if cat "$OUT"/ui_p_*.xml | grep -q "Screenshot_LCTEST"; then pass "Screenshots-album PNG shown as a record"; else fail "screenshot record shown"; fi
 say "lifecycle: app killed, a new screenshot is saved while it is dead, then the app is reopened"
 adb shell am force-stop "$PKG"; sleep 2

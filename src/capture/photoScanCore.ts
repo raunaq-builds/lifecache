@@ -102,7 +102,8 @@ export async function planPhotoScan(lib: PhotoLib, since: number, startedAt: num
       lat: loc?.latitude,
       lon: loc?.longitude,
       source: 'sensor',
-      confidence: 0.9,
+      confidence: undatedIds.has(a.id) ? 0.5 : 0.9,
+      ...(undatedIds.has(a.id) ? { timeBasis: 'saved' as const } : {}),
       externalId: `photo:${a.id}`,
     } as NewSignal);
   }

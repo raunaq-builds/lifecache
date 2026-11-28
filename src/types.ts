@@ -33,6 +33,8 @@ export interface Signal {
   externalId?: string;
   /** Set by the device calendar for all-day entries. Absent for other records. */
   allDay?: boolean;
+  /** 'saved' = the file has no capture date; the time is when it was saved to the phone, not when it was taken. Absent = the time is the real event time. */
+  timeBasis?: 'saved';
   /** manual/sensor/import = direct evidence. inferred = system-generated. */
   source: Source;
   /** 0..1. Evidence captured from a real source is 0.9-1.0. Inferences are lower. */
