@@ -148,3 +148,16 @@ test('an inferred gap discloses saved-time records inside it without using them 
   const none = inferGaps([mk('a', t0), mk('b', t0 + 12 * H)], t0 + 13 * H);
   assert.doesNotMatch(none[0].detail ?? '', /saved-time/);
 });
+
+import { buildDayRecap } from '../recap';
+test('recap lines quote text read from files and disclose saved-time members without claiming meaning', () => {
+  const t0 = Date.parse('2026-11-28T10:00:00+05:30');
+  const base = { type: 'document' as const, source: 'import' as const, confidence: 0.9, createdAt: t0, updatedAt: t0, tz: 'Asia/Kolkata' };
+  const r = buildDayRecap(t0, [
+    { ...base, id: 'd1', timestamp: t0, title: 'bill.txt', contentRead: { status: 'read', method: 'text-pattern', fileName: 'bill.txt', charsRead: 20, truncated: false, items: [{ kind: 'amount', quote: 'Rs 2,850' }] } },
+    { ...base, id: 'd2', timestamp: t0 + 600000, title: 'IMG_9.jpg', type: 'photo' as const, timeBasis: 'saved' as const },
+  ], t0 + 3600000, 'Asia/Kolkata');
+  const text = r.lines.join(' | ');
+  assert.match(text, /text in file: Rs 2,850 \(quoted, meaning not checked\)/);
+  assert.match(text, /1 saved-time record \(real time unknown\)/);
+});

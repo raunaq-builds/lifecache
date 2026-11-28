@@ -99,10 +99,16 @@ export function buildDayRecap(dayTs: number, all: Signal[], now: number, tz?: st
       c.end - c.start > 60000
         ? `${fmtTimeZ(c.start, zone)} – ${fmtTimeZ(c.end, zone)}`
         : fmtTimeZ(c.start, zone);
+    // Content read from files on this phone, quoted literally. What a quoted figure means stays unclaimed.
+    const quotes = c.signals.flatMap((m) => (m.contentRead?.status === 'read' ? m.contentRead.items.map((i) => i.quote) : [])).slice(0, 3);
+    const savedN = c.signals.filter((m) => m.timeBasis === 'saved').length;
+    const extra =
+      (quotes.length ? ` · text in file: ${quotes.join(', ')} (quoted, meaning not checked)` : '') +
+      (savedN ? ` · ${savedN} saved-time record${savedN > 1 ? 's' : ''} (real time unknown)` : '');
     return {
       ts: c.start,
       rank: 0,
-      text: `${span} · ${c.title}${c.signals.length > 1 ? ` (${c.signals.length} signals)` : ''}`,
+      text: `${span} · ${c.title}${c.signals.length > 1 ? ` (${c.signals.length} signals)` : ''}${extra}`,
     };
   });
   for (const c of carried) {
