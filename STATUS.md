@@ -12,12 +12,12 @@ Updated 29 Nov 2026. Working branch: `fix-core` (baseline `6d5efd5`).
 - First unminified x86_64 diagnostic build failed after 18 minutes at `:app:buildCMakeRelWithDebInfo[x86_64]`: Ninja could not create a deeply nested `safeareacontext` object directory. This is consistent with a Windows path-length limit, not a proven app defect. No APK resulted.
 - A retry with the project at the root of a mapped drive failed because Expo autolinking did not find the root `package.json`. Mapping its parent instead made the standalone autolinking command pass.
 - The parent mapping and a shorter `L:\lcw` junction both reached native compilation but failed in Ninja on a long `safeareacontext` object-directory path. No diagnostic APK was produced. Further work needs a different native build approach; do not count these attempts as device verification.
-- A new attempt sets `CMAKE_OBJECT_PATH_MAX=128` via a config plugin only in the disposable build copy. Prebuild completed and the diagnostic build is running; result UNCHECKED. The temporary Expo tooling workaround was restored and hash-checked.
+- A different attempt set `CMAKE_OBJECT_PATH_MAX=128` via a config plugin only in the disposable build copy. Prebuild completed, but CMake warned its object directories alone exceed the configured limit and Ninja failed on the same directory creation. The temporary Expo tooling workaround was restored and hash-checked. No APK resulted.
 - Re-read the official LifeCache brief and SNH rules on 29 Nov. Rules require disclosure of significant third-party tools and warn against submitting previously developed work without meaningful modification or disclosure. Review them again before any submission.
 
 ## Next action
 
-Check the object-path-shortening build attempt, then boot the emulator and run the photo-to-Recap and model-load checks if it succeeds. `L:\lcw` points to the isolated `%TEMP%\lifecache-build-work` copy. Available disk space fell below 7 GB during the first build, so monitor it. The stub test script left its temporary copy at `%TEMP%\tmp.IQu4iuKtfV`.
+Move on to independent capture-source work while investigating a genuinely different build environment or native build route, then boot the emulator and run the photo-to-Recap and model-load checks. `L:\lcw` points to the isolated `%TEMP%\lifecache-build-work` copy. Available disk space fell below 7 GB during the first build, so monitor it. The stub test script left its temporary copy at `%TEMP%\tmp.IQu4iuKtfV`.
 
 ## Blockers and unchecked work
 
