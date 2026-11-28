@@ -13,11 +13,12 @@ Updated 29 Nov 2026. Working branch: `fix-core` (baseline `6d5efd5`).
 - A retry with the project at the root of a mapped drive failed because Expo autolinking did not find the root `package.json`. Mapping its parent instead made the standalone autolinking command pass.
 - The parent mapping and a shorter `L:\lcw` junction both reached native compilation but failed in Ninja on a long `safeareacontext` object-directory path. No diagnostic APK was produced. Further work needs a different native build approach; do not count these attempts as device verification.
 - A different attempt set `CMAKE_OBJECT_PATH_MAX=128` via a config plugin only in the disposable build copy. Prebuild completed, but CMake warned its object directories alone exceed the configured limit and Ninja failed on the same directory creation. The temporary Expo tooling workaround was restored and hash-checked. No APK resulted.
+- A fresh diagnostic copy at the physically short `C:\lcdiag`, with `CMAKE_OBJECT_PATH_MAX=200` applied by a scratch-only config plugin, passed the previously failing app CMake build and compiled `llama.rn` on x86_64. The unminified APK build is still running; its outcome and all runtime behavior remain UNCHECKED. Expo's temporary Windows glob workaround was restored and hash-checked.
 - Re-read the official LifeCache brief and SNH rules on 29 Nov. Rules require disclosure of significant third-party tools and warn against submitting previously developed work without meaningful modification or disclosure. Review them again before any submission.
 
 ## Next action
 
-Move on to independent capture-source work while investigating a genuinely different build environment or native build route, then boot the emulator and run the photo-to-Recap and model-load checks. `L:\lcw` points to the isolated `%TEMP%\lifecache-build-work` copy. Available disk space fell below 7 GB during the first build, so monitor it. The stub test script left its temporary copy at `%TEMP%\tmp.IQu4iuKtfV`.
+Finish the active build in `C:\lcdiag\android`, then boot the isolated emulator and run the photo-to-Recap and model-load checks. The diagnostic project uses source from `b3a4266` and is not a release artifact. Continue independent work on the missing capture sources. Monitor disk space. `L:\lcw` points to the earlier isolated build copy, and the stub test script left its temporary copy at `%TEMP%\tmp.IQu4iuKtfV`.
 
 ## Blockers and unchecked work
 
