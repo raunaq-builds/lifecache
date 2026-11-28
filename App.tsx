@@ -1,3 +1,4 @@
+import SpikeOcr from './src/spikeOcr';
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   Dimensions,
@@ -152,6 +153,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <View style={styles.root}>
+        <SpikeOcr />
         <StatusBar barStyle="light-content" />
         <AiFirstLaunch />
         <SafeAreaView style={styles.safe} edges={['top','bottom']}>
