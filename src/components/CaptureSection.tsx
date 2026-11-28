@@ -298,7 +298,7 @@ export function CaptureSection() {
                 <Text style={styles.name}>New photos</Text>
                 <Text style={styles.meta}>
                   Imports new photos and screenshots since the last scan (name, time, GPS if the photo has it).
-                  Pictures are not analysed. Images stay in your library; only the record appears here. Capture starts from the moment you turn it on; photos already in your library are not touched unless you choose to import earlier ones. Scans on app open and
+                  Pictures are not analysed unless you also turn on the separate text-reading switch below. Images stay in your library; only the record appears here. Capture starts from the moment you turn it on; photos already in your library are not touched unless you choose to import earlier ones. Scans on app open and
                   in the background when the OS allows it.
                 </Text>
               </View>
@@ -326,6 +326,23 @@ export function CaptureSection() {
               <Pressable style={[styles.btn, styles.btnGhost]} onPress={importEarlier} disabled={busy || state.pauseAll} accessibilityLabel="Import earlier photos">
                 <Text style={[styles.btnText, styles.btnGhostText]}>Import earlier photos (newest 60, optional)</Text>
               </Pressable>
+            ) : null}
+            {state.sources.photos ? (
+              <View style={styles.row}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.name}>Read text in new photos (optional)</Text>
+                  <Text style={styles.meta}>
+                    Reads the words in new photos and screenshots on this phone only; nothing is uploaded. Only exact quoted text is kept (amounts, dates, times) and it can be misread. What it means is never claimed. Off by default. Does not read photos already in your library.
+                  </Text>
+                </View>
+                <Switch
+                  accessibilityLabel="Read text in new photos"
+                  accessibilityState={{ checked: state.sources.photoText }}
+                  value={state.sources.photoText}
+                  disabled={busy || state.pauseAll}
+                  onValueChange={(v) => setSourceEnabled('photoText', v)}
+                />
+              </View>
             ) : null}
             {!photoPerm && state.sources.photos ? (
               <Text style={styles.warn}>System permission missing — photo scan cannot run. Open settings to grant it.</Text>

@@ -11,6 +11,8 @@ export interface PhotoAsset {
   /** File-save time (ms). Not a capture time. */
   modificationTime?: number;
   albumId?: string;
+  /** Where the image file can be opened on this phone (never uploaded). */
+  uri?: string;
   location?: { latitude: number; longitude: number } | null;
 }
 
@@ -36,6 +38,8 @@ export interface CoreResult {
   /** True when the per-scan page cap stopped the scan early; the rest is picked up next time. */
   partial: boolean;
   firstScan: boolean;
+  /** externalId -> image uri, for the optional on-device text read. */
+  uris: Record<string, string>;
 }
 
 export const isScreenshot = (a: PhotoAsset, albums: Record<string, string>): boolean =>
@@ -95,7 +99,9 @@ export async function planPhotoScan(lib: PhotoLib, since: number, startedAt: num
   const undatedIds = new Set(undated.map((a) => a.id));
   for (const a of undated) assets.push({ ...a, creationTime: a.modificationTime as number });
   const inputs: NewSignal[] = [];
+  const uris: Record<string, string> = {};
   for (const a of assets) {
+    if (a.uri) uris[`photo:${a.id}`] = a.uri;
     const loc = a.location ?? (await lib.locationOf(a).catch(() => null));
     const shot = isScreenshot(a, albums);
     inputs.push({
@@ -127,5 +133,5 @@ export async function planPhotoScan(lib: PhotoLib, since: number, startedAt: num
   // stepped-back watermark would re-read the identical page set forever and
   // never advance; accept the boundary risk instead and move forward.
   const watermark = !partial ? startedAt : first === last ? last : Math.max(since, last - 1000);
-  return { inputs, watermark, partial, firstScan };
+  return { inputs, watermark, partial, firstScan, uris };
 }

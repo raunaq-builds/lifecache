@@ -100,10 +100,12 @@ export function buildDayRecap(dayTs: number, all: Signal[], now: number, tz?: st
         ? `${fmtTimeZ(c.start, zone)} – ${fmtTimeZ(c.end, zone)}`
         : fmtTimeZ(c.start, zone);
     // Content read from files on this phone, quoted literally. What a quoted figure means stays unclaimed.
-    const quotes = c.signals.flatMap((m) => (m.contentRead?.status === 'read' ? m.contentRead.items.map((i) => i.quote) : [])).slice(0, 3);
+    const readSigs = c.signals.filter((m) => m.contentRead?.status === 'read');
+    const quotes = readSigs.flatMap((m) => (m.contentRead as NonNullable<typeof m.contentRead>).items.map((i) => i.quote)).slice(0, 3);
+    const fromPicture = readSigs.some((m) => m.contentRead?.method === 'ocr');
     const savedN = c.signals.filter((m) => m.timeBasis === 'saved').length;
     const extra =
-      (quotes.length ? ` · text in file: ${quotes.join(', ')} (quoted, meaning not checked)` : '') +
+      (quotes.length ? ` · ${fromPicture ? 'text read from a picture' : 'text in file'}: ${quotes.join(', ')} (quoted${fromPicture ? ', may be misread' : ''}, meaning not checked)` : '') +
       (savedN ? ` · ${savedN} saved-time record${savedN > 1 ? 's' : ''} (real time unknown)` : '');
     return {
       ts: c.start,

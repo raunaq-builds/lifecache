@@ -7,7 +7,7 @@
  * - Imports metadata only (title, timestamp, GPS when the photo carries
  *   it); the image file itself stays in the user's library. Files in a
  *   Screenshots album (or named Screenshot...) become Screenshot records.
- *   Pictures and screenshots are NOT analysed.
+ *   Pictures and screenshots are NOT analysed unless the separate "Read text in new photos" source is on (on-device text reading, quoted literally).
  * - First scan imports nothing (capture starts from now); the newest 60 earlier photos are a separate opt-in. Later scans page through all
  *   photos created since the last scan, up to a bound frozen at scan start.
  * - Records are labeled source 'sensor' so they are never confused with
@@ -21,6 +21,7 @@ import * as TaskManager from 'expo-task-manager';
 import { store } from '../store';
 import { isCaptureActive, getCaptureState, setLastPhotoScan, isLoaded, loadCaptureState } from './captureState';
 import { planPhotoScan, PhotoLib, PhotoAsset } from './photoScanCore';
+import { attachPhotoText, nativeRecognizer } from './photoText';
 
 export const PHOTO_SCAN_TASK = 'lifecache-photo-scan';
 
@@ -89,6 +90,7 @@ export async function importEarlierPhotos(): Promise<ScanResult> {
   const startedAt = Date.now();
   const plan = await planPhotoScan(lib, 0, startedAt, 'history');
   if (!isCaptureActive('photos')) return { scanned: false, added: 0, reason: 'off' };
+  if (isCaptureActive('photoText')) await attachPhotoText(plan.inputs, plan.uris, nativeRecognizer(), () => isCaptureActive('photoText'));
   const added = plan.inputs.length ? await store.importUnique(plan.inputs) : 0;
   if (!(getCaptureState().lastPhotoScan > 0)) setLastPhotoScan(startedAt);
   return { scanned: true, added };
@@ -107,6 +109,7 @@ async function runScan(): Promise<ScanResult> {
   const plan = await planPhotoScan(lib, getCaptureState().lastPhotoScan || 0, startedAt);
   // Consent may have been withdrawn while the library was read.
   if (!isCaptureActive('photos')) return { scanned: false, added: 0, reason: 'off' };
+  if (isCaptureActive('photoText')) await attachPhotoText(plan.inputs, plan.uris, nativeRecognizer(), () => isCaptureActive('photoText'));
   const added = plan.inputs.length ? await store.importUnique(plan.inputs) : 0;
   setLastPhotoScan(plan.watermark);
   return { scanned: true, added };

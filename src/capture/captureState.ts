@@ -16,6 +16,8 @@ export interface CaptureState {
     location: boolean;
     photos: boolean;
     calendar: boolean;
+    /** Separate opt-in: read the text inside new photos/screenshots on this phone. Needs `photos` on as well. */
+    photoText: boolean;
   };
   /** Epoch ms of last photo library scan (watermark). */
   lastPhotoScan: number;
@@ -29,7 +31,7 @@ export const defaultCaptureState = (): CaptureState => ({
   consentAsked: false,
   consentGiven: false,
   pauseAll: false,
-  sources: { location: false, photos: false, calendar: false },
+  sources: { location: false, photos: false, calendar: false, photoText: false },
   lastPhotoScan: 0,
   lastCalendarScan: 0,
 });
@@ -75,15 +77,16 @@ function update(next: Partial<CaptureState>) {
 }
 
 export const setConsent = (given: boolean) =>
-  update({ consentAsked: true, consentGiven: given, ...(given ? {} : { sources: { location: false, photos: false, calendar: false } }) });
+  update({ consentAsked: true, consentGiven: given, ...(given ? {} : { sources: { location: false, photos: false, calendar: false, photoText: false } }) });
 export const setPauseAll = (v: boolean) => update({ pauseAll: v });
-export const setSourceEnabled = (src: 'location' | 'photos' | 'calendar', v: boolean) =>
+export const setSourceEnabled = (src: 'location' | 'photos' | 'calendar' | 'photoText', v: boolean) =>
   update({ sources: { ...state.sources, [src]: v } });
 export const setLastPhotoScan = (ts: number) => update({ lastPhotoScan: ts });
 export const setCalendarEmptyStreak = (n: number) => update({ calendarEmptyStreak: n });
 export const setLastCalendarScan = (ts: number) => update({ lastCalendarScan: ts });
 
 /** Effective enablement: consent AND toggle AND not paused. */
-export function isCaptureActive(src: 'location' | 'photos' | 'calendar'): boolean {
+export function isCaptureActive(src: 'location' | 'photos' | 'calendar' | 'photoText'): boolean {
+  if (src === 'photoText' && !state.sources.photos) return false;
   return state.consentGiven && !state.pauseAll && state.sources[src];
 }
