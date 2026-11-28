@@ -68,6 +68,7 @@ jobs:
             curl -sL "${{ inputs.apk_url }}" -o app.apk
           fi
           ls -la app.apk
+          echo "APK_SHA256_IN_JOB: $(sha256sum app.apk | cut -c1-64)"
           file app.apk
 
       - name: Download baseline APK (upgrade test only)
