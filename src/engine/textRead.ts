@@ -19,7 +19,8 @@ export interface ReadItem {
 
 export interface ContentRead {
   status: 'read' | 'unsupported' | 'failed';
-  method: 'text-pattern';
+  /** 'text-pattern' = literal text file. 'ocr' = characters recognised from a picture on this phone (can misread). */
+  method: 'text-pattern' | 'ocr';
   fileName: string;
   /** Characters examined. */
   charsRead: number;
@@ -83,4 +84,26 @@ export function buildContentRead(name: string, mime: string, text: string | null
     };
   }
   return { status: 'read', method: 'text-pattern', fileName: name, charsRead: text.length, truncated, items: extractFromText(text) };
+}
+
+/** What an on-device text recogniser must provide. The native binding is injected, so this stays testable and the app still works without it. */
+export type ImageTextRecognizer = (uri: string) => Promise<string>;
+
+/**
+ * Pure seam for picture text: recognise, then run the SAME literal pattern extraction as text files.
+ * Recognised characters can be wrong, so every item keeps a caution. With no recogniser the record is name and time only.
+ */
+export async function readImageText(name: string, uri: string, recognize: ImageTextRecognizer | null): Promise<ContentRead> {
+  if (!recognize) {
+    return { status: 'unsupported', method: 'ocr', fileName: name, charsRead: 0, truncated: false, items: [], reason: 'No on-device text reader is available in this build, so this record is its name and time only.' };
+  }
+  try {
+    const raw = await recognize(uri);
+    const truncated = raw.length > MAX_READ_CHARS;
+    const text = truncated ? raw.slice(0, MAX_READ_CHARS) : raw;
+    const items = extractFromText(text).map((i) => ({ ...i, caution: i.caution ?? 'read from a picture, so a character may be misread' }));
+    return { status: 'read', method: 'ocr', fileName: name, charsRead: text.length, truncated, items };
+  } catch {
+    return { status: 'failed', method: 'ocr', fileName: name, charsRead: 0, truncated: false, items: [], reason: 'The picture could not be read, so this record is its name and time only.' };
+  }
 }

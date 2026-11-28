@@ -50,3 +50,17 @@ test('caps the number of items', () => {
   const t = Array.from({ length: 40 }, (_, i) => `₹${i + 1}`).join(' ');
   assert.equal(extractFromText(t).length, 12);
 });
+
+import { readImageText } from '../textRead';
+test('picture text: literal extraction with a misread caution; no recogniser or a failure never invents content', async () => {
+  const ok = await readImageText('bill.png', 'file:///x', async () => 'Total Rs 2,850 paid 20/11/2026 at 3:05 PM');
+  assert.equal(ok.status, 'read');
+  assert.equal(ok.method, 'ocr');
+  assert.deepEqual(ok.items.map((i) => i.quote), ['Rs 2,850', '20/11/2026', '3:05 PM']);
+  assert.ok(ok.items.every((i) => /misread/.test(i.caution ?? '')));
+  const none = await readImageText('a.png', 'file:///x', null);
+  assert.equal(none.status, 'unsupported');
+  assert.equal(none.items.length, 0);
+  const bad = await readImageText('a.png', 'file:///x', async () => { throw new Error('boom'); });
+  assert.equal(bad.status, 'failed');
+});
