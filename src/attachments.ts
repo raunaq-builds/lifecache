@@ -98,7 +98,7 @@ export async function stopVoiceRecording(): Promise<Attachment | null> {
     const uri = rec.uri;
     if (!uri) return null;
     await setAudioModeAsync({ allowsRecording: false });
-    return keepFile(uri, `voice-${Date.now()}.m4a`, 'audio/m4a');
+    return await keepFile(uri, `voice-${Date.now()}.m4a`, 'audio/m4a');
   } catch {
     return null;
   }

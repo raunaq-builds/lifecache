@@ -38,3 +38,29 @@ test('a failed persist is flagged instead of silently losing records at next res
   await st.add({ type: 'photo', timestamp: 1, title: 't' } as never);
   assert.equal(st.hadPersistFailure, true, 'silent data loss must be visible');
 });
+
+test('failed tombstone write keeps the warning even when the records write succeeds; a retry clears it', async () => {
+  const adapter = memoryAdapter();
+  st.setAdapter(adapter);
+  st.resetForTests();
+  await st.load(() => []);
+  const sig = await st.add({ type: 'calendar', timestamp: 5, title: 'ev', source: 'imported', externalId: 'ext-1' } as never);
+  const realSet = adapter.setItem;
+  let failTomb = true;
+  adapter.setItem = async (k, v) => {
+    if (failTomb && k === 'lifecache.tombstones.v1') throw new Error('storage full');
+    return realSet(k, v);
+  };
+  await st.remove(sig.id);
+  assert.equal(adapter.data.has('lifecache.tombstones.v1'), false, 'tombstone did not reach storage');
+  assert.equal(st.hadPersistFailure, true, 'failed tombstone must warn even though the records write succeeded');
+  // an unrelated successful records write must not clear the unresolved tombstone failure
+  failTomb = true;
+  await st.add({ type: 'note', timestamp: 6, title: 'later' } as never);
+  assert.equal(st.hadPersistFailure, true, 'later records write must not hide the unresolved tombstone failure');
+  // space is back: the next write retries the tombstones durably and clears the warning
+  failTomb = false;
+  await st.add({ type: 'note', timestamp: 7, title: 'later2' } as never);
+  assert.equal(JSON.parse(adapter.data.get('lifecache.tombstones.v1')!).includes('ext-1'), true, 'tombstone is durable after retry');
+  assert.equal(st.hadPersistFailure, false, 'warning clears once tombstones are durable');
+});

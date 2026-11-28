@@ -82,6 +82,8 @@ export function AddScreen({
         const a = await pickDocument();
         if (a) setAttachment(a);
       }
+    } catch {
+      setError('Could not save that file on this phone. Check free storage and try again. Nothing was attached.');
     } finally {
       setBusy(false);
     }
@@ -94,7 +96,7 @@ export function AddScreen({
         const a = await stopVoiceRecording();
         setRecording(false);
         if (a) setAttachment(a);
-        else setError('Nothing was captured. Try the recording again.');
+        else setError('Nothing was captured or saved. Check free storage and try the recording again.');
       } else {
         const ok = await startVoiceRecording();
         setRecording(ok);

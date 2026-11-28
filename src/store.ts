@@ -81,13 +81,15 @@ class Store {
   private readFailed = false;
   /** Set when a write to storage failed (e.g. storage full). Records survive in memory only. */
   private persistFailed = false;
+  /** Set when the delete-list (tombstones) could not be written. Tracked apart from persistFailed so a later successful records write cannot hide it. */
+  private tombFailed = false;
 
   get hadReadFailure() {
     return this.readFailed;
   }
 
   get hadPersistFailure() {
-    return this.persistFailed;
+    return this.persistFailed || this.tombFailed;
   }
 
   setAdapter(a: StorageAdapter) {
@@ -114,6 +116,22 @@ class Store {
     this.listeners.forEach((fn) => fn());
   }
 
+  /** Write the delete-list. A failure raises the same warning; the next successful write of it clears only its own flag. */
+  private async persistTombstones() {
+    try {
+      await this.adapter.setItem(TOMB_KEY, JSON.stringify([...this.tombstones]));
+      if (this.tombFailed) {
+        this.tombFailed = false;
+        this.emit();
+      }
+    } catch {
+      if (!this.tombFailed) {
+        this.tombFailed = true;
+        this.emit();
+      }
+    }
+  }
+
   private async persist() {
     // Never write over stored data that could not be read this session: the
     // on-disk copy (and its backup) may still be recoverable.
@@ -124,6 +142,7 @@ class Store {
         this.persistFailed = false;
         this.emit();
       }
+      if (this.tombFailed) await this.persistTombstones();
     } catch {
       // storage full or unavailable; app keeps working in-memory, but flag it:
       // without a flag, records vanish silently at the next restart.
@@ -182,6 +201,7 @@ class Store {
     this.ready = false;
     this.readFailed = false;
     this.persistFailed = false;
+    this.tombFailed = false;
   }
 
   async add(input: NewSignal): Promise<Signal> {
@@ -213,7 +233,7 @@ class Store {
     this.signals = this.signals.filter((s) => s.id !== id);
     if (doomed?.externalId) {
       this.tombstones.add(doomed.externalId);
-      await this.adapter.setItem(TOMB_KEY, JSON.stringify([...this.tombstones])).catch(() => {});
+      await this.persistTombstones();
     }
     this.emit();
     await this.persist();
