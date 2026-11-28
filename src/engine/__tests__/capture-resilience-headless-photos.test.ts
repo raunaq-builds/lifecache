@@ -9,7 +9,7 @@ import { PHOTO_SCAN_TASK, startPhotoBackgroundScan, stopPhotoBackgroundScan, get
 
 // Same headless scenario as the location test: background fetch fires while
 // no UI has ever mounted, with persisted consent for photo scan.
-test('headless background photo scan: persisted consent is honored and new assets import', async () => {
+test('headless background photo scan: persisted consent is honored and assets newer than the watermark import', async () => {
   await AsyncStorage.setItem('lifecache.seeded.v1', '1');
   await AsyncStorage.setItem('lifecache.signals.v1', '[]');
   await AsyncStorage.setItem(
@@ -19,7 +19,7 @@ test('headless background photo scan: persisted consent is honored and new asset
       consentGiven: true,
       pauseAll: false,
       sources: { location: false, photos: true, calendar: false },
-      lastPhotoScan: 0,
+      lastPhotoScan: 500,
       lastCalendarScan: 0,
     }),
   );

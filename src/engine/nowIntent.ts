@@ -50,5 +50,5 @@ export function latestFixAnswer(q: string, all: Signal[], now: number): NowAnswe
     'This is the newest saved fix, not a live reading. Your phone may have moved since.',
   ];
   if (min > 60) lines.push('This fix is more than an hour old.');
-  return { kind: 'fix', headline: min <= 15 ? 'Most recent recorded location' : 'Last recorded location (not live)', lines, signal: f, ageMinutes: min };
+  return { kind: 'fix', headline: 'Last recorded location (not live)', lines, signal: f, ageMinutes: min };
 }
