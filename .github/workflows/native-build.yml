@@ -34,6 +34,13 @@ jobs:
       - run: npx tsc --noEmit
       - name: Prebuild native project
         run: npx expo prebuild --platform android --no-install
+      - name: Keep WorkManager's Room database constructor under R8 (release crashed at launch without it)
+        run: |
+          cat >> android/app/proguard-rules.pro <<'RULES'
+          -keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }
+          -keep class * extends androidx.room.RoomDatabase { <init>(); }
+          RULES
+          tail -4 android/app/proguard-rules.pro
       - name: Configure release signing from secrets
         env:
           LC_KS_B64: ${{ secrets.LC_KS_B64 }}
