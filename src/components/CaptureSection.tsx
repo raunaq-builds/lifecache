@@ -17,7 +17,7 @@ import {
   isLocationCaptureRunning,
   reconcileLocationCapture,
 } from '../capture/locationCapture';
-import { scanNewPhotos, reconcilePhotoScan } from '../capture/photoScan';
+import { scanNewPhotos, reconcilePhotoScan, getBackgroundScanStatus, BackgroundScanStatus } from '../capture/photoScan';
 import { scanCalendar } from '../capture/calendarScan';
 import { setupNotificationControl, syncControlNotification } from '../capture/notificationControl';
 import * as MediaLibrary from 'expo-media-library/legacy';
@@ -37,6 +37,7 @@ export function CaptureSection() {
   const lastRunLogged = React.useRef<boolean | null>(null);
   const [scanMsg, setScanMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [bgStatus, setBgStatus] = useState<BackgroundScanStatus | null>(null);
   const [lastFix, setLastFix] = useState<number | null>(null);
 
   useEffect(() => {
@@ -64,6 +65,7 @@ export function CaptureSection() {
     setLocRunning(run);
     const mp = await MediaLibrary.getPermissionsAsync().catch(() => null);
     setPhotoPerm(!!mp?.granted);
+    setBgStatus(await getBackgroundScanStatus());
     let cp: { granted?: boolean } | null = null;
     try {
       const Calendar = require('expo-calendar/legacy') as typeof import('expo-calendar/legacy');
@@ -306,6 +308,11 @@ export function CaptureSection() {
             ) : null}
             {!photoPerm && state.sources.photos ? (
               <Text style={styles.warn}>System permission missing — photo scan cannot run. Open settings to grant it.</Text>
+            ) : null}
+            {state.sources.photos && !state.pauseAll ? (
+              <Text style={styles.meta} accessibilityLabel="Background scan status">
+                Background scan: {bgStatus ? bgStatus.detail : 'checking…'}
+              </Text>
             ) : null}
             {state.lastPhotoScan ? (
               <Text style={styles.meta}>

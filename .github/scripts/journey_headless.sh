@@ -254,6 +254,8 @@ adb shell dumpsys jobscheduler > "$OUT/jobscheduler_all.txt" 2>&1
 grep -n "$PKG" "$OUT/jobscheduler_all.txt" | head -20 | tee -a "$RES"
 JOBIDS=$(grep -oE "JOB #[^/]*/[0-9]+: [^ ]+ $PKG|JOB #u0a[0-9]+/[0-9]+" "$OUT/jobscheduler_all.txt" | head -0; adb shell dumpsys jobscheduler | awk -v p="$PKG" '/JOB #/ && index($0,p){print}' | sed -n 's/.*JOB #[^\/]*\/\([0-9]*\).*/\1/p' | sort -u)
 echo "job ids for $PKG: $JOBIDS" | tee -a "$RES"
+echo "non-system JOB lines in the pre-kill listing (u0a = app uids):" | tee -a "$RES"; grep -n "JOB #u0a" "$OUT/jobscheduler_all.txt" | head -20 | tee -a "$RES"
+adb logcat -d | grep "LC-HEADLESS registration" | tail -2 | tee -a "$RES"
 if [ -n "$JOBIDS" ]; then pass "app has scheduled job(s) after photo toggle ON: $JOBIDS"; else fail "no scheduled job registered for the app"; fi
 
 kill_and_add(){
@@ -291,7 +293,11 @@ sleep 12
 C4=$(rec_count); shot h01_after_open.png
 echo "records before variants: $C2, after open: $C4" | tee -a "$RES"
 for k in 0 1 2 3 4; do dump; cp "$OUT/ui.xml" "$OUT/ui_h_$k.xml"; adb shell input swipe 540 1800 540 800 400; sleep 2; done
-for nm in K1 K2; do c=$(cat "$OUT"/ui_h_*.xml | grep -o "Screenshot_LCTEST_$nm" | sort -u | wc -l); echo "RESULT: Screenshot_LCTEST_$nm present=$c" | tee -a "$RES"; done
-echo "SCOPE: emulator, adb-forced job run. Proves the task body imports headless; does NOT prove the OS schedules it, nor any real-phone timing." | tee -a "$RES"
+for nm in K1 K2; do c=$(cat "$OUT"/ui_h_*.xml | grep -o "Screenshot_LCTEST_$nm" | sort -u | wc -l); echo "RESULT: Screenshot_LCTEST_$nm present=$c (found after the app was OPENED, so this is the app-open scan)" | tee -a "$RES"; done
+if grep -q "^PASS: forced job ran the scan headless" "$RES"; then
+  echo "SCOPE: emulator, adb-forced job run. Shows the task body imported with the UI closed; does NOT prove the OS schedules it, nor real-phone timing." | tee -a "$RES"
+else
+  echo "SCOPE: headless import was NOT shown in this run. Any record seen after the final app open came from the app-open scan, not a background task." | tee -a "$RES"
+fi
 adb logcat -d > "$OUT/logcat.txt"
 if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt"; then fail "fatal exception"; else pass "no fatal exceptions"; fi

@@ -12,11 +12,11 @@
  *   photos created since the last scan, up to a bound frozen at scan start.
  * - Records are labeled source 'sensor' so they are never confused with
  *   manual entries.
- * - Background re-scan is best-effort via BackgroundFetch (OS decides the
+ * - Background re-scan is best-effort via expo-background-task / WorkManager (OS decides the
  *   cadence; no interval is guaranteed). A scan also runs on every app open.
  */
 import * as MediaLibrary from 'expo-media-library/legacy';
-import * as BackgroundFetch from 'expo-background-fetch';
+import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 import { store } from '../store';
 import { isCaptureActive, getCaptureState, setLastPhotoScan, isLoaded, loadCaptureState } from './captureState';
@@ -100,35 +100,55 @@ TaskManager.defineTask(PHOTO_SCAN_TASK, async () => {
     // Headless safety: load persisted consent before the gate check (no UI
     // may ever have mounted in this process).
     if (!isLoaded()) await loadCaptureState();
-    if (!isCaptureActive('photos')) return BackgroundFetch.BackgroundFetchResult.NoData;
+    if (!isCaptureActive('photos')) return BackgroundTask.BackgroundTaskResult.Success;
     const r = await scanNewPhotos();
     // Counts only, no record content: lets a device test see that the task body ran headless.
     console.log(`LC-HEADLESS photo-scan scanned=${r.scanned} added=${r.added}`);
     return r.added > 0
-      ? BackgroundFetch.BackgroundFetchResult.NewData
-      : BackgroundFetch.BackgroundFetchResult.NoData;
+      ? BackgroundTask.BackgroundTaskResult.Success
+      : BackgroundTask.BackgroundTaskResult.Success;
   } catch {
-    return BackgroundFetch.BackgroundFetchResult.Failed;
+    return BackgroundTask.BackgroundTaskResult.Failed;
   }
 });
 
+let lastRegistrationError: string | null = null;
+
 export async function startPhotoBackgroundScan(): Promise<void> {
+  lastRegistrationError = null;
   try {
-    await BackgroundFetch.registerTaskAsync(PHOTO_SCAN_TASK, {
-      minimumInterval: 60 * 60, // ask for hourly; OS decides
-      stopOnTerminate: false,
-      startOnBoot: true,
-    });
-  } catch {
-    // registration can fail before permissions; retried on next reconcile
+    // 15 minutes is the platform minimum; the OS treats it as a minimum delay, not a schedule.
+    await BackgroundTask.registerTaskAsync(PHOTO_SCAN_TASK, { minimumInterval: 15 });
+    if (!(await TaskManager.isTaskRegisteredAsync(PHOTO_SCAN_TASK))) {
+      lastRegistrationError = 'Android did not keep the task after registering it.';
+    }
+  } catch (e) {
+    lastRegistrationError = String((e as Error)?.message ?? e).slice(0, 160);
   }
+  console.log(`LC-HEADLESS registration ${lastRegistrationError ? 'FAILED: ' + lastRegistrationError : 'ok'}`);
 }
 
 export async function stopPhotoBackgroundScan(): Promise<void> {
   try {
-    await BackgroundFetch.unregisterTaskAsync(PHOTO_SCAN_TASK);
+    await BackgroundTask.unregisterTaskAsync(PHOTO_SCAN_TASK);
   } catch {
     // not registered
+  }
+}
+
+export interface BackgroundScanStatus {
+  registered: boolean;
+  detail: string;
+}
+
+/** What is actually registered with Android right now (not what we asked for). */
+export async function getBackgroundScanStatus(): Promise<BackgroundScanStatus> {
+  try {
+    const registered = await TaskManager.isTaskRegisteredAsync(PHOTO_SCAN_TASK);
+    if (registered) return { registered: true, detail: 'Registered with Android. It runs when the OS allows (at best about every 15 minutes), not while the app is force-stopped.' };
+    return { registered: false, detail: lastRegistrationError ? `Not registered: ${lastRegistrationError}` : 'Not registered. New photos are picked up when you open the app.' };
+  } catch (e) {
+    return { registered: false, detail: `Could not check: ${String((e as Error)?.message ?? e).slice(0, 120)}` };
   }
 }
 

@@ -57,6 +57,8 @@ const tasks = new Map();
 module.exports = {
   defineTask: (name, fn) => { tasks.set(name, fn); },
   __getTask: (name) => tasks.get(name),
+  __registered: new Set(),
+  isTaskRegisteredAsync: async (name) => module.exports.__registered.has(name),
 };
 J
 fi
@@ -89,6 +91,21 @@ J
 module.exports = {
   Platform: { OS: 'android' },
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
+};
+J
+fi
+mk expo-background-task
+if [ ! -e node_modules/expo-background-task/index.js ]; then
+  cat > node_modules/expo-background-task/package.json <<'J'
+{"name":"expo-background-task","version":"0.0.0-test","main":"index.js"}
+J
+  cat > node_modules/expo-background-task/index.js <<'J'
+const TM = require('expo-task-manager');
+module.exports = {
+  BackgroundTaskResult: { Success: 1, Failed: 2 },
+  __failRegister: null,
+  registerTaskAsync: async (name) => { if (module.exports.__failRegister) throw new Error(module.exports.__failRegister); TM.__registered.add(name); },
+  unregisterTaskAsync: async (name) => { TM.__registered.delete(name); },
 };
 J
 fi

@@ -230,6 +230,10 @@ say "banner must persist while storage stays full"
 tap "Timeline" && sleep 3
 if has "$BANNER"; then pass "banner still present after navigating (not dismissed by itself)"; else fail "banner vanished while storage still full"; fi
 
+say "retry while the disk is STILL full: the banner must stay"
+tap "Try saving again" && sleep 4
+shot f01b_retry_while_full.png
+if has "$BANNER"; then pass "banner stays after Try saving again while storage is still full"; else fail "banner vanished although storage is still full"; fi
 say "free the space; recover ONLY via the Try saving again button (no new record)"
 adb shell 'rm -f /data/local/tmp/fill*'; sleep 3
 echo "df after free:"; adb shell df /data | tee -a "$RES"
