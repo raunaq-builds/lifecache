@@ -197,7 +197,7 @@ APKSHA=$(sha256sum app.apk | cut -c1-64); echo "APK_SHA256_UNDER_TEST: $APKSHA" 
 fg(){ adb shell am start -n "$ACT" >/dev/null 2>&1; sleep 4; anr_guard; }
 add_note(){
   fg; tap "Add" && sleep 3
-  tap "e.g." && adb shell input text "$1"; sleep 1; kbd_off
+  tap "e.g. Photo" && adb shell input text "$1"; sleep 1; kbd_off; dump; if grep -q "$(echo "$1" | sed "s/%s/ /g")" "$OUT/ui.xml" && ! grep -q "A title is needed" "$OUT/ui.xml"; then echo "add_note: title typed into the title field for $1" | tee -a "$RES"; else echo "add_note: TITLE NOT CONFIRMED for $1" | tee -a "$RES"; fi
   tap "Add to timeline" && sleep 5
   # the save is only real once the form closed and the timeline shows; retry the tap once if still on the form
   if has "Add a record"; then echo "add_note: still on the form, retrying the save tap" | tee -a "$RES"; tap "Add to timeline" && sleep 5; fi
