@@ -1,0 +1,24 @@
+# LifeCache status
+
+Updated 29 Nov 2026. Working branch: `fix-core` (baseline `6d5efd5`).
+
+## Done and verified
+
+- Read the objective, project report, handoff, checkpoint, and signing custody notes. `main` and `fix-core` initially pointed to the same commit.
+- `npm ci` completed on Node 24.13.1. `npx tsc --noEmit` passed. The documented stubbed test script passed 143/143 using Git Bash on Windows.
+- `npx expo lint` generated a default configuration and reported 40 errors and 34 warnings in the existing code. The generated configuration and dependency edits were removed; the project did not previously have an ESLint configuration.
+- An isolated Android SDK 36 emulator was configured in the temporary directory. Its first boot reached ADB offline; it was stopped to free memory. No app was tested on it.
+
+## Next action
+
+Complete the isolated unminified Android diagnostic build with `-PrnllamaBuildFromSource=false`, boot the emulator, and run the photo-to-Recap and model-load checks. Prebuild was started in `%TEMP%\lifecache-build-work`; inspect its result before building. Available disk space was approximately 9 GB during setup, so monitor it. The stub test script left its temporary copy at `%TEMP%\tmp.IQu4iuKtfV`.
+
+## Blockers and unchecked work
+
+- No latest-source APK has been built or device-verified in this session. Calendar reproduction, mapped R8 diagnosis, upgrade preservation, scheduler, location exactness, lifecycle, storage-full and model inference remain UNCHECKED.
+- Voice transcription, messages capture, and app-activity capture remain unimplemented according to the handoff; inspect current code before implementation.
+- Existing handoff evidence describes one synthetic OCR-to-Recap run on a Firebase virtual device, not the current artifact or a physical phone.
+
+## Needs owner
+
+- A usable release keystore and credentials matching certificate SHA-256 `A7:8E:7C:CA:97:AE:82:5F:64:1B:89:0B:46:04:79:8E:7F:C9:67:A9:3E:B1:54:78:48:BC:A2:52:BD:BC:0A:FD` have not been established in this environment. They are required for a signed in-place upgrade. The handoff describes an owner-controlled EAS recovery route; verify the certificate before use. Do not replace the key or uninstall the existing app.
