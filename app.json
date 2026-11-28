@@ -53,7 +53,8 @@
           "isAccessMediaLocationEnabled": true
         }
       ],
-      "expo-notifications"
+      "expo-notifications",
+      "expo-asset"
     ],
     "owner": "raunaq-adlakha",
     "backgroundColor": "#070B12",
