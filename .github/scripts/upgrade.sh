@@ -223,7 +223,7 @@ if tap "Pick the actual photo"; then
   # like "Photo taken on ..."; the smallest-area match is the cell itself.
   # NOTE: the photo picker hands back a random cache filename, so attachment
   # is confirmed by the "saved privately" hint, not the seed's name.
-  tap "Photo taken on" || tap "Photo" || { echo "picker cell has no accessibility label (undated seed); tapping the first Recent cell" | tee -a "$RES"; adb shell input tap 118 1014; }
+  tap "Photo taken on" || { echo "picker cell has no accessibility label (undated seed); tapping the first Recent cell" | tee -a "$RES"; adb shell input tap 118 1014; }
   sleep 5
   anr_guard; anr_guard
 fi
