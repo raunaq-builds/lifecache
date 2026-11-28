@@ -207,6 +207,8 @@ say "now add a real JPEG with EXIF GPS and a Screenshots-album PNG (synthetic te
 adb push .github/fixtures/LCTEST_gps_photo.jpg /sdcard/Pictures/LCTEST_gps_photo.jpg
 adb shell mkdir -p /sdcard/Pictures/Screenshots
 adb push .github/fixtures/Screenshot_LCTEST.png /sdcard/Pictures/Screenshots/Screenshot_LCTEST.png
+# adb push keeps the source mtime (repo checkout time, before the toggle); a freshly saved file has mtime = now
+adb shell touch /sdcard/Pictures/LCTEST_gps_photo.jpg /sdcard/Pictures/Screenshots/Screenshot_LCTEST.png
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/LCTEST_gps_photo.jpg >/dev/null
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/Screenshots/Screenshot_LCTEST.png >/dev/null
 sleep 4
@@ -215,7 +217,7 @@ adb shell "content query --uri content://media/external/images/media --projectio
 MS=$(adb shell "content query --uri content://media/external/images/media --projection _display_name" | tr -d '\r' | grep -c LCTEST || true)
 echo "MEDIASTORE fixture rows: $MS" | tee -a "$RES"
 echo "MEDIASTORE rows before date_taken set:" | tee -a "$RES"
-adb shell "content query --uri content://media/external/images/media --projection _id:_display_name:date_added:date_taken --where \"_display_name LIKE 'LCTEST%' OR _display_name LIKE 'Screenshot_LCTEST%'\"" 2>&1 | tr -d '\r' | head -8 | tee -a "$RES"
+adb shell "content query --uri content://media/external/images/media --projection _id:_display_name:date_added:datetaken --where \"_display_name LIKE 'LCTEST%' OR _display_name LIKE 'Screenshot_LCTEST%'\"" 2>&1 | tr -d '\r' | head -8 | tee -a "$RES"
 # Real new photos carry date_taken = capture time (now). The app filters and sorts on date_taken
 # (expo-media-library), so give the pushed fixtures a date_taken of now, like a fresh capture.
 NOWMS=$(( $(date +%s) * 1000 ))
@@ -223,12 +225,12 @@ for ID in $(adb shell "content query --uri content://media/external/images/media
   NAME=$(adb shell "content query --uri content://media/external/images/media/$ID --projection _display_name" | tr -d '\r' | sed -n 's/.*_display_name=//p')
   case "$NAME" in
     Screenshot_LCTEST*) echo "screenshot fixture kept UNDATED (date_taken set to NULL on purpose)" | tee -a "$RES"
-      adb shell "content update --uri content://media/external/images/media/$ID --bind date_taken:n:" 2>&1 | tee -a "$RES" || true ;;
-    *) adb shell "content update --uri content://media/external/images/media/$ID --bind date_taken:l:$NOWMS" 2>&1 | tee -a "$RES" || true ;;
+      adb shell "content update --uri content://media/external/images/media/$ID --bind datetaken:n:" 2>&1 | tee -a "$RES" || true ;;
+    *) adb shell "content update --uri content://media/external/images/media/$ID --bind datetaken:l:$NOWMS" 2>&1 | tee -a "$RES" || true ;;
   esac
 done
 echo "MEDIASTORE rows after date_taken set:" | tee -a "$RES"
-adb shell "content query --uri content://media/external/images/media --projection _id:_display_name:date_taken --where \"_display_name LIKE 'LCTEST%' OR _display_name LIKE 'Screenshot_LCTEST%'\"" 2>&1 | tr -d '\r' | head -8 | tee -a "$RES"
+adb shell "content query --uri content://media/external/images/media --projection _id:_display_name:datetaken --where \"_display_name LIKE 'LCTEST%' OR _display_name LIKE 'Screenshot_LCTEST%'\"" 2>&1 | tr -d '\r' | head -8 | tee -a "$RES"
 sleep 3
 
 dump; if has "Scan now"; then :; else adb shell input swipe 540 1500 540 900; sleep 2; fi
