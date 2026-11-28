@@ -56,7 +56,7 @@ Status words used throughout:
 | Background location capture with persistent notification (Start / Pause / Open) | yes | partly | partly: one test run passed except the exact-coordinate check, which FAILED |
 | New-photo scan (from now onward, background best-effort) | yes | yes | UNCHECKED on the current code; earlier version registered with Android but no scheduler-delivered run was ever observed |
 | Calendar import | yes | yes | **BROKEN on your phone** (see 4.1). Cause not proven |
-| Reading text inside photos/screenshots (on-device OCR, separate opt-in) | yes, on branch `fix-core` only | yes (11 tests for the queue/retry logic) | **yes, once, on a virtual Android 13 device, one synthetic fixture** (see 3.4). Not on a real phone |
+| Reading text inside photos/screenshots (on-device OCR, separate opt-in) | yes, on branch `fix-core` only | yes (11 tests for the queue/retry logic) | **yes, once, on a virtual Android 13 device, one synthetic fixture** (see 3.4). Not yet on a real phone |
 | "Where am I now" answers | yes | yes | UNCHECKED. Always answers "Last recorded location (not live)" with time and age, never as current |
 | On-device AI (llama.rn, model download in app) | yes | n/a | model never loaded in any test I ran after the latest changes (UNCHECKED); on emulator earlier it answered but cut off |
 | Voice note transcription (speech to text) | NO | no | no |
@@ -101,12 +101,12 @@ Run on Firebase Test Lab, virtual Android 13 phone (arm), free plan, matrix 6111
 https://console.firebase.google.com/project/lifecache-testlab/testlab/histories/bh.39043a18233f491c/matrices/6111341435058761262
 What the diagnostic build did on the device: granted photo permission, turned on photo capture and text reading, saved the synthetic invoice image (`docs/evidence/ocr-fixture-synthetic-invoice.png`) into the photo library, scanned, read the text on the phone, stored it, and produced this Recap line (from the device log, `docs/evidence/e2e-photo-to-recap-first-run.txt`):
 `Screenshot · text read from a picture: Rs 4,250.00, 12 Mar 2026, 6:30 PM (quoted, may be misread, meaning not checked) · 1 saved-time record (real time unknown)`
-Read the limits: one synthetic image, a virtual device, a diagnostic build with a test harness (`docs/diagnostics/e2eDiag.tsx.txt`), the time shown is the file-save time (so it says "real time unknown"), and the harness ran 3 times because the test crawler relaunched the app (each run found the fixture; later runs show duplicates of the same fixture, which is the harness saving it again, not a scan bug). Not a real phone, not a real photo, not a minified release.
+Read the limits: one synthetic image, a virtual device, a diagnostic build with a test harness (`docs/diagnostics/e2eDiag.tsx.txt`), the time shown is the file-save time (so it says "real time unknown"), and the harness ran 3 times because the test crawler relaunched the app (each run found the fixture; later runs show duplicates of the same fixture, which is the harness saving it again, not a scan bug). Not a real phone, not a real photo, not a minified release. No screenshot of the app screen exists for this run: the claim rests on the device log lines and stored-record output only. The on-screen Recap appearance is NOT verified in pixels.
 
 Earlier, a separate isolated test app read the same fixture (matrix 9177640162354685033, 971 ms): `SAMPLE INVOICE 1042 | Total due: Rs 4,250.00 | Date: 12 Mar 2026 6:30 PM | Cafe Blue, Sector 7`. https://console.firebase.google.com/project/lifecache-testlab/testlab/histories/bh.39043a18233f491c/matrices/9177640162354685033
 
 ### 3.5 Diagnostic builds (private, not installable for you)
-These are in the build sandbox, not on GitHub, not for installing. They are signed with a throwaway/debug-class key, not your upgrade certificate, so installing one over 1.2.0 would be refused or would break updates.
+These exist only on the build machine used so far, not on GitHub, not for installing. They are signed with a throwaway/debug-class key, not your upgrade certificate, so installing one over 1.2.0 would be refused or would break updates.
 - Prebuilt-native-library variant, launch smoke only (matrix 6025682738733917106, Passed, no crash lines). Whether the AI engine loads in that variant is UNCHECKED.
 - Same plus the latest source and the test harness (matrix 6111341435058761262, section 3.4).
 - Both are unminified. They say nothing about the R8 crash on your phone.
@@ -135,7 +135,7 @@ The journey asserting the exact saved coordinate failed (reported as failed). No
 Three "Enumerable under R8" warnings from Expo modules (obfuscated names) are unresolved. Expo doctor: 18/20 on the delivered tree, 20/20 on `doctor-deps`.
 
 ### 4.5 Things that went wrong in the process
-- Build route: free EAS quota used up, GitHub Actions blocked (payments), and this build sandbox has 1 CPU and 2 GB RAM, so compiling the AI library from source (about 594 C++ files) is impractical there (measured: one file killed by memory at the highest optimisation; the lower-optimisation attempt was stopped after 8 files in about 110 s). That is "impractical in the measured setup", not proven impossible.
+- Build route: free EAS quota used up, GitHub Actions blocked (payments), and the build machine used so far has 1 CPU and 2 GB RAM, so compiling the AI library from source (about 594 C++ files) is impractical there (measured: one file killed by memory at the highest optimisation; the lower-optimisation attempt was stopped after 8 files in about 110 s). That is "impractical in the measured setup", not proven impossible.
 - A major discovery late: the AI library ships a setting that forces a from-source build (`rnllamaBuildFromSource=true` in its own `android/gradle.properties`). Overriding it with `-PrnllamaBuildFromSource=false` drops the compile to 14 files. Whether the prebuilt libraries match the current code is UNCHECKED.
 - Too many launch-only test runs were reported as progress. A launch pass proves the app opens, nothing more. The acceptance you gave (process data from app start) was not reached in the delivered build.
 - Time was spent on build plumbing instead of the processing logic for too long. The processing pipeline (OCR into Recap) was the last thing done and is only proven on one synthetic photo.
@@ -144,7 +144,7 @@ Three "Enumerable under R8" warnings from Expo modules (obfuscated names) are un
 - Letting the language model choose or parse (exp-select, exp-parse): not reliable enough.
 - Bigger on-device model: too slow.
 - Promoting file-save times to capture times to hide overlaps: rejected, it manufactures certainty.
-- Local from-source compile of the AI library on the sandbox: impractical.
+- Local from-source compile of the AI library on that 1 CPU / 2 GB build machine: impractical in the measured configuration.
 - Paid GitHub minutes: refused permanently.
 
 ---
@@ -154,7 +154,7 @@ Three "Enumerable under R8" warnings from Expo modules (obfuscated names) are un
 2. Diagnose and fix the calendar crash using the mapping file with permission granted.
 3. Prove the on-device AI loads and answers after the prebuilt-library change (needs a model file; the in-app model is a 1.12 GB download).
 4. Prove background photo scan runs from the scheduler, location capture exactness, kill/reopen, storage-full on the new build.
-5. Real-phone test (OnePlus 10R). Nothing has been tested on a physical phone.
+5. Developer-controlled acceptance on a physical phone. None has been done by the developer side. The owner did test the delivered build 1.2.0 (source `6b2bda1`) on his own phone and his screenshots showed: a location fix, semantic search working, the generative Recap being rejected, and the Calendar import failing natively. Those are user observations, not a repeatable test run.
 6. Voice transcription, messages, app-activity capture are not started.
 7. Package-lock/native dependency check for the ML Kit text reader in a release build.
 8. SNH submission requirements: not started; nothing was submitted.
@@ -163,17 +163,18 @@ Three "Enumerable under R8" warnings from Expo modules (obfuscated names) are un
 
 ## 6. Accounts, access and signing (no secrets in this document)
 - GitHub: user `raunaq-builds`, private repo `lifecache`. A personal access token for pushes exists in the secure vault (entry named "GitHub push token - lifecache build"). A collaborator invite for `The-arcane` was sent; at the last live check (2:50 PM) it was still not accepted.
-- Google: project login `raunaq.works@gmail.com` (vault entry "Google works login"). Firebase project `lifecache-testlab`, Spark plan, no billing. Firebase Test Lab shuts down on 30 Sep 2027.
+- Google: project login `raunaq.works@gmail.com` (vault entry "Google works login"). Firebase project `lifecache-testlab`, Spark plan, no billing.
 - Expo/EAS: project `@raunaq-adlakha/lifecache` holds an older copy of the signing credentials. The Expo token used earlier was revoked, so a new token would be needed for EAS CLI work.
-- Signing: the release keystore signs every APK that must upgrade over earlier installs. Certificate SHA-256 (public, safe to share): `A7:8E:7C:CA:97:AE:82:5F:64:1B:89:0B:46:04:79:8E:7F:C9:67:A9:3E:B1:54:78:48:BC:A2:52:BD:BC:0A:FD`. Keystore file SHA-256 prefix `14f61c9f...f1c2`.
-  - Copies: (a) in the sandbox working folder, (b) stored in the secure vault as two write-only entries (file and passwords), (c) as GitHub repository secrets (names `LC_KS_B64`, `LC_KS_PASS`, `LC_KS_ALIAS`, `LC_KEY_PASS`, values not readable), (d) in EAS build credentials.
-  - **Restore from the vault has NOT been proven.** To prove it, you must approve two one-time vault requests (the approval links are sent separately in chat, not in this file). Until then the sandbox copy must be kept, and it will not survive indefinitely. Passwords and the keystore can never be placed in this document or GitHub, and the vault does not let anyone, including you, read stored values back; it only allows controlled use.
+- Signing: the release keystore signs every APK that must upgrade over earlier installs. Certificate SHA-256 (public, safe to share): `A7:8E:7C:CA:97:AE:82:5F:64:1B:89:0B:46:04:79:8E:7F:C9:67:A9:3E:B1:54:78:48:BC:A2:52:BD:BC:0A:FD`. Keystore file SHA-256: `14f61c9fad32e83be2410d02c7f169452a8cb640bc76b4a24e65851eace1f9c2`.
+  - Copies: (a) the original file on the build machine, (b) stored in the secure vault as two write-only entries (file and passwords), (c) as GitHub repository secrets (names `LC_KS_B64`, `LC_KS_PASS`, `LC_KS_ALIAS`, `LC_KEY_PASS`, values not readable), (d) in EAS build credentials.
+  - **Restore from the vault has NOT been proven.** Proving it needs the owner's approval of two vault requests; that approval is PENDING (not yet given). Until the restore is proven the original file must be kept. Passwords and the keystore can never be placed in this document or GitHub, and the vault does not let anyone, including you, read stored values back; it only allows controlled use.
 - Not in the repo and never will be: tokens, keystore, passwords, personal data.
 
 ---
 
 ## 7. References
-- SNH brief: https://snh.hiringspectov.com/tracks/app-dev/
+- SNH brief: https://snh.hiringspectov.com/tracks/app-dev/ (site root: https://snh.hiringspectov.com/). A separate rules page URL was not found in the project sources, so none is listed here.
+- Earlier EAS-built APK link kept in project notes (version not verified, may not be 1.2.0): https://expo.dev/artifacts/eas/n5_6LFdd_hiL5pc1lHgAQEiJRXX5at4pOgUpz_-5IlE.apk . A direct link for 1.2.0 (`6b2bda1`) was not found in the project sources; it exists as a GitHub Actions build artifact of that source and is not listed here as a link.
 - Repo: https://github.com/raunaq-builds/lifecache (branches listed in `docs/CODEX_HANDOFF.md`)
 - Firebase matrices: see sections 3.4 and 3.6.
 - Libraries used (versions in `package.json`): Expo SDK 58, React Native 0.88.1, `llama.rn` 0.13.0-rc.12 (on-device language model runtime), `@react-native-ml-kit/text-recognition` 2.0.0 (on-device text reader), `expo-background-task`, `expo-calendar`, `expo-location`, `expo-media-library`. I read their package files locally; I did not copy external documentation into this report, so I give no documentation links I did not open.

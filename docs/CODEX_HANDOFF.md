@@ -50,14 +50,14 @@ Native stack: Expo SDK 58, React Native 0.88.1, new architecture, Hermes. Releas
 Build routes and their status:
 1. GitHub Actions `native-build.yml`: the route that produced the delivered APKs. BLOCKED now: free minutes were used up and the account shows a payment/spending-limit error. Reset date UNVERIFIED (earlier guess was about 1 Dec). Do not pay.
 2. EAS cloud build: the free quota was used up. A new Expo token would be needed anyway (the old one was revoked).
-3. Local Gradle on a normal workstation: the intended route now. In the small sandbox used so far (1 CPU, 2 GB RAM) the from-source AI library compile was impractical, not proven impossible.
+3. Local Gradle on a normal workstation: the intended route now. On the build machine used so far (1 CPU, 2 GB RAM) the from-source AI library compile was impractical, not proven impossible.
 
 `llama.rn` (0.13.0-rc.12) flags learned the hard way:
 - The package's own `android/gradle.properties` sets `rnllamaBuildFromSource=true`. That is why a normal build compiles about 594 C++ files. Override with `-PrnllamaBuildFromSource=false` to link the prebuilt `librnllama*.so` variants shipped in the package (arm64-v8a, x86_64) and compile only the small JNI files (14 objects for two variants).
 - `-PrnllamaVariants=rnllama,rnllama_v8_2_dotprod` narrows CPU-feature variants (each is a full copy of the source tree).
 - RISK, UNCHECKED: the package notes the prebuilts predate some native changes ("force from-source build until we ship new prebuilts"). So prebuilt + current JNI may fail to load. A native-load and inference test on the exact artifact is required before relying on it. If it fails, build from source on a machine with enough RAM (the JNI file `cpp/jsi/RNLlamaJSI.cpp` needed more than 2 GB at -O3; use `ninja -j1` when memory is tight).
 - R8 is on in release (`android.enableMinifyInReleaseBuilds=true`). Keep `mapping.txt` from every release build as a CI artifact. A previous build had no mapping, which is why the calendar crash is unreadable.
-- Local minified build in the small sandbox stalled in `minifyReleaseWithR8` (GC-bound, daemon killed). Unminified builds worked with `-Pandroid.enableMinifyInReleaseBuilds=false -Pandroid.enableShrinkResourcesInReleaseBuilds=false -Pkotlin.compiler.execution.strategy=in-process --max-workers=1`.
+- Local minified build on that 1 CPU / 2 GB build machine stalled in `minifyReleaseWithR8` (GC-bound, daemon killed). Unminified builds worked with `-Pandroid.enableMinifyInReleaseBuilds=false -Pandroid.enableShrinkResourcesInReleaseBuilds=false -Pkotlin.compiler.execution.strategy=in-process --max-workers=1`.
 
 ## 5. Behavior decisions you must preserve
 1. No automatic historical backfill. First photo scan starts from now. Older photos are a separate explicit button ("Import earlier photos").
@@ -69,8 +69,9 @@ Build routes and their status:
 ## 6. Verification evidence so far (be skeptical, reproduce)
 - Unit: 143/143 under stubs, `tsc` clean (fix-core).
 - Device (virtual Android 13 arm, Firebase Test Lab, Spark plan): matrices 9177640162354685033 (isolated ML Kit spike read the fixture in 971 ms), 6025682738733917106 (launch of a prebuilt-library diagnostic build, no crash), 6111341435058761262 (diagnostic build of the latest source: fixture photo saved to the library, scanned, text read, stored, Recap line produced). Console pattern: `https://console.firebase.google.com/project/lifecache-testlab/testlab/histories/bh.39043a18233f491c/matrices/<id>`. Earlier matrix ids (`19aksk6lppo71`, `3vjc72jpbfxwc`) are recorded by id only.
-- NOT verified anywhere on the latest source: upgrade over 1.2.0 keeping data; signing certificate on a device; scheduler-delivered background photo scan; kill and reopen; storage-full; location exact coordinates (the old assertion FAILED); on-device AI load and answer after the prebuilt-library change; calendar import; anything on a physical phone; a minified release of `fix-core`.
-- Firebase Robo cannot run adb/dumpsys or push fixtures. For richer checks write an instrumentation test or run an emulator with enough CPU (this sandbox had one CPU and could not run an emulator).
+- NOT verified anywhere on the latest source: upgrade over 1.2.0 keeping data; signing certificate on a device; scheduler-delivered background photo scan; kill and reopen; storage-full; location exact coordinates (the old assertion FAILED); on-device AI load and answer after the prebuilt-library change; calendar import; any developer-run check on a physical phone; a minified release of `fix-core`.
+- The owner tested delivered 1.2.0 (`6b2bda1`) on his own phone: screenshots showed a location fix, semantic search working, generative Recap rejected, Calendar import failing natively. No developer-controlled physical-device acceptance exists. No app-screen screenshot exists for the OCR end-to-end run (log lines only).
+- Firebase Robo cannot run adb/dumpsys or push fixtures. For richer checks write an instrumentation test or run an emulator with enough CPU (the build machine used so far had one CPU and could not run an emulator).
 
 ## 7. Exact blockers and known failures
 1. **Calendar import error on the owner's phone** (OPEN). `ExceptionInInitializerError` at an obfuscated class (R8, no mapping). `calendarScan.ts` tries the new `expo-calendar` API first, then the legacy one; both paths use Expo enum companions that R8 can break. Cause NOT proven. Reproduce with calendar permission granted on a mapped minified build, read the stack with `mapping.txt`, then fix. No speculative keep rules.
@@ -83,17 +84,17 @@ Build routes and their status:
 
 ## 8. Accounts and access (inventory only, no values)
 - GitHub: account `raunaq-builds` (signed up via Google, no separate password). Repo `lifecache` private. A push token exists in the owner's secure vault; it is not in this repo. The owner should mint a new token for you and revoke the old one. A collaborator invitation for GitHub user `The-arcane` was sent and was not accepted at the last check.
-- Google: project account `raunaq.works@gmail.com`. Firebase project `lifecache-testlab`, Spark plan, billing off, Test Lab shuts down 30 Sep 2027, free tier is about 10 virtual runs per day.
+- Google: project account `raunaq.works@gmail.com`. Firebase project `lifecache-testlab`, Spark plan, billing off, free tier is about 10 virtual runs per day.
 - Expo/EAS: project `@raunaq-adlakha/lifecache`. It holds an older copy of the signing credentials. The Expo token was revoked; a new one is needed for EAS CLI.
 - Signing: the release keystore is stored securely outside this repo. Restore is not yet proven and the originals are retained. No key values are in the repo. The owner must supply the key to you through his own secure channel. Verify any key file you receive: SHA-256 of the `.jks` is `14f61c9fad32e83be2410d02c7f169452a8cb640bc76b4a24e65851eace1f9c2`, and the certificate fingerprint is the one in section 0. GitHub repo secrets `LC_KS_B64`, `LC_KS_PASS`, `LC_KS_ALIAS`, `LC_KEY_PASS` hold a copy used by the workflows; their values cannot be read back.
 - Never commit keystores, passwords, tokens, or personal data.
 
 ## 9. Suggested order of work
 1. Clone, `npm ci`, run `tsc` and the test script on `fix-core`. Confirm 143/143.
-2. Get a build machine with 8+ GB RAM. Build `fix-core` unminified first with `-PrnllamaBuildFromSource=false`, then run on a real Android device or a full emulator: launch, enable photo capture and photo text, add a photo, check the Recap line.
+2. Use a build machine with more memory than the 2 GB one used so far (the needed amount is unmeasured). Build `fix-core` unminified first with `-PrnllamaBuildFromSource=false`, then run on a real Android device or a full emulator: launch, enable photo capture and photo text, add a photo, check the Recap line.
 3. Decide prebuilt vs from-source for `llama.rn` by an actual model load and one generated answer on the exact build. Download the in-app model on a real phone (about 1.12 GB).
 4. Build the minified release signed with the real keystore, higher `versionCode`, keep `mapping.txt`. Verify: launch, upgrade over 1.2.0 with data kept, cert fingerprint on device.
 5. Reproduce and fix the calendar crash using the mapping.
 6. Verify background photo scan (WorkManager), location capture, kill/reopen, storage-full.
 7. Then the missing capture sources (voice transcription, messages, app activity), keeping consent per source.
-8. SNH official window is 1 to 6 Dec 2026; read the current brief and rules again before building the submission.
+8. Brief: https://snh.hiringspectov.com/tracks/app-dev/ . Read the current brief and rules again before building the submission.
