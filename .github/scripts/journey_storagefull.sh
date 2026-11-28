@@ -199,6 +199,9 @@ add_note(){
   fg; tap "Add" && sleep 3
   tap "e.g." && adb shell input text "$1"; sleep 1; kbd_off
   tap "Add to timeline" && sleep 5
+  # the save is only real once the form closed and the timeline shows; retry the tap once if still on the form
+  if has "Add a record"; then echo "add_note: still on the form, retrying the save tap" | tee -a "$RES"; tap "Add to timeline" && sleep 5; fi
+  if has "Add a record"; then echo "add_note: FORM STILL OPEN for $1 (save did not happen)" | tee -a "$RES"; fi
 }
 BANNER="could not save your latest"
 
