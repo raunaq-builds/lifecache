@@ -5,6 +5,7 @@ import { AudioModule, RecordingPresets, createAudioPlayer, requestRecordingPermi
 import * as FileSystem from 'expo-file-system/legacy';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { classifyOpenError } from './openErrors';
+import { buildContentRead, isReadableTextFile, MAX_READ_CHARS, ContentRead } from './engine/textRead';
 
 export interface Attachment {
   uri: string;
@@ -101,6 +102,18 @@ export async function stopVoiceRecording(): Promise<Attachment | null> {
     return await keepFile(uri, `voice-${Date.now()}.m4a`, 'audio/m4a');
   } catch {
     return null;
+  }
+}
+
+/** Reads the local, user-chosen attachment (plain text only) and returns the stored read result. Never throws. */
+export async function readAttachmentContent(a: Attachment): Promise<ContentRead> {
+  if (!isReadableTextFile(a.name, a.mime)) return buildContentRead(a.name, a.mime, null);
+  try {
+    const text = await FileSystem.readAsStringAsync(a.uri, { encoding: FileSystem.EncodingType.UTF8, length: MAX_READ_CHARS + 1 });
+    const truncated = text.length > MAX_READ_CHARS;
+    return buildContentRead(a.name, a.mime, truncated ? text.slice(0, MAX_READ_CHARS) : text, truncated);
+  } catch {
+    return buildContentRead(a.name, a.mime, null);
   }
 }
 

@@ -20,6 +20,7 @@ import {
   pickDocument,
   startVoiceRecording,
   stopVoiceRecording,
+  readAttachmentContent,
 } from '../attachments';
 
 const TYPES = Object.keys(SIGNAL_META) as SignalType[];
@@ -134,6 +135,7 @@ export function AddScreen({
       attachmentUri: attachment?.uri,
       attachmentName: attachment?.name,
       attachmentMime: attachment?.mime,
+      contentRead: type === 'document' && attachment ? await readAttachmentContent(attachment) : undefined,
     };
     if (editing) {
       await store.update(editing.id, patch);

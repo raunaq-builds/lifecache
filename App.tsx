@@ -292,6 +292,35 @@ export default function App() {
                       </Text>
                     </Pressable>
                   ) : null}
+                  {selected.contentRead ? (
+                    <View style={styles.readBox} accessibilityLabel="Text read from the file">
+                      {selected.contentRead.status === 'read' ? (
+                        <>
+                          <Text style={styles.readHead}>
+                            Text found in the file
+                          </Text>
+                          <Text style={styles.modalNote}>
+                            Pattern matching on this phone, not AI. Quotes are exact; what each one means is inferred.
+                            {selected.contentRead.truncated ? ' Only the first part of a long file was examined.' : ''}
+                          </Text>
+                          {selected.contentRead.items.length === 0 ? (
+                            <Text style={styles.modalNote}>No amounts, dates or times were found in the text.</Text>
+                          ) : (
+                            selected.contentRead.items.map((it, i) => (
+                              <Text key={i} style={styles.readItem}>
+                                {'\u201C'}{it.quote}{'\u201D'} {'\u00B7'} reads as {it.kind} (inferred){it.caution ? ` \u00B7 ${it.caution}` : ''}
+                              </Text>
+                            ))
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <Text style={styles.readHead}>File text not read</Text>
+                          <Text style={styles.modalNote}>{selected.contentRead.reason}</Text>
+                        </>
+                      )}
+                    </View>
+                  ) : null}
                   {selected.source !== 'inferred' ? (
                     <Pressable style={styles.modalBtn} onPress={() => openEdit(selected)}>
                       <Text style={styles.modalBtnText}>Edit or delete</Text>
@@ -331,6 +360,15 @@ const styles = StyleSheet.create({
     marginTop: 12,
     backgroundColor: theme.bgSoft,
   },
+  readBox: {
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: theme.textFaint,
+  },
+  readHead: { color: theme.text, fontSize: 13, fontWeight: '700' },
+  readItem: { color: theme.text, fontSize: 13, lineHeight: 19, marginTop: 6 },
   modalNote: {
     color: theme.textFaint,
     fontSize: 11,

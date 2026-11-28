@@ -67,6 +67,7 @@ export interface NewSignal {
   attachmentUri?: string;
   attachmentName?: string;
   attachmentMime?: string;
+  contentRead?: import('./engine/textRead').ContentRead;
 }
 
 class Store {
