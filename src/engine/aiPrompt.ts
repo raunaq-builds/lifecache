@@ -124,6 +124,8 @@ function stripDates(sen: string, recs: DateKey[]): { text: string; bad?: string 
   return { text: sen, bad };
 }
 const ALLOWED = new Set(['made','left','texted','recorded','took','reached','drove','were','arrived','stopped','went','packed','saved','sent','called','near','while','started','headed','location','update','note','photo','voice','message','stayed','spent']);
+/** Ordinary connective and framing words. They assert no event, place, person or number, so they cannot invent a fact. Event verbs and nouns (lunch, flight, meeting...) are deliberately NOT here: those must come from the records. */
+export const NEUTRAL = new Set(['day','days','today','yesterday','tomorrow','morning','afternoon','evening','night','noon','midnight','around','about','between','until','till','since','across','through','throughout','over','under','into','onto','onwards','around','here','there','where','what','which','who','whose','whom','how','why','another','other','others','several','some','any','all','each','every','both','either','neither','only','just','also','even','still','yet','already','mostly','mainly','again','once','twice','first','second','third','last','next','final','earlier','earliest','latest','later','soon','early','late','one','two','three','four','five','six','seven','eight','nine','ten','total','overall','summary','recap','shows','show','shown','showing','list','listed','lists','record','records','recorded','entry','entries','item','items','note','notes','noted','captured','logged','stored','saved','appear','appears','appeared','include','includes','included','including','mentions','mention','mentioned','time','times','timed','hour','hours','minute','minutes','moment','moments','start','started','starts','end','ended','ends','part','rest','remaining','remainder','same','different','new','few','many','more','most','less','much','such','than','then','thus','but','nor','not','nothing','none','its','their','them','these','those','been','being','has','have','having','are','was','were','will','would','could','should','can','may','might','must','does','did','done','get','got','gets','your','you','yours','own','per','via','out','off','too','very','quite','rather','almost','nearly','roughly','approximately','left','right','back','away','along','alongside','beside','within','without','during','while','when','whenever','whether','because','though','although','unless','upon','toward','towards','from','with','for','and','the','that','this','there','were','day','date','dates','week','weekend','weekday']);
 const CONT_OK = new Set(['during','when','where','which','its','their','them','been','has','have','are','made','same','location','place','there','visit','record','saved']);
 const stemIn = (w: string, c: Set<string>) => [...c].some((x) => x.slice(0, 4) === w.slice(0, 4));
 const TIME_RE_SPLIT = /\b\d{1,2}:\d{2}\s?[ap]\.?m\.?/gi;
@@ -212,7 +214,7 @@ export function validateAnswer(
         const toksC = sen.match(/[A-Za-z0-9][A-Za-z0-9'-]*/g) ?? [];
         for (const tok of toksC) {
           const w = tok.toLowerCase();
-          if (/\d/.test(w) ? !bound.has(w) : (w.length >= 3 && !STOP.has(w) && !CONT_OK.has(w) && !stemIn(w, bound))) {
+          if (/\d/.test(w) ? !bound.has(w) : (w.length >= 3 && !STOP.has(w) && !CONT_OK.has(w) && !NEUTRAL.has(w) && !stemIn(w, bound))) {
             return { ok: false, reason: `a sentence without a time used "${tok}", which is not in the record it follows` };
           }
         }
@@ -234,7 +236,7 @@ export function validateAnswer(
       if (times.length === 0) return { ok: false, reason: 'a sentence had no record time to check it against' };
       const parts = sen.split(TIME_RE_SPLIT);
       for (const w of contentWords(parts.join(' '))) {
-        if (!stemIn(w, corpus) && !ALLOWED.has(w)) return { ok: false, reason: `it used the word "${w}", which is not in your records` };
+        if (!stemIn(w, corpus) && !ALLOWED.has(w) && !NEUTRAL.has(w)) return { ok: false, reason: `it used the word "${w}", which is not in your records` };
       }
       for (let k = 0; k < times.length; k++) {
         const lastClause = (parts[k] ?? '').split(/,|;|\band\b|\bthen\b/i).pop() ?? '';

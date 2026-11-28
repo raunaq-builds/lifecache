@@ -34,6 +34,7 @@ const idFor = (kind: string, from: number, to: number) => `inf-${kind}-${from}-$
 export function inferGaps(evidence0: Signal[], now: number): Signal[] {
   // A save-time record's time is when the file arrived, not an event time: it never anchors movement or ends a silent window.
   const evidence = evidence0.filter((s) => s.timeBasis !== 'saved');
+  const savedOnly = evidence0.filter((s) => s.timeBasis === 'saved');
   const sorted = [...evidence].sort((a, b) => a.timestamp - b.timestamp);
   const out: Signal[] = [];
   // A fix another record contradicts is not a safe anchor for a travel guess.
@@ -77,6 +78,12 @@ export function inferGaps(evidence0: Signal[], now: number): Signal[] {
     const stay = sorted.find(
       (c) => c.type === 'calendar' && !c.allDay && c.endTime != null && c.timestamp <= silentFrom && c.endTime >= next.timestamp,
     );
+    // Save-time records stay out of the anchors (their time is arrival, not the event), but the window must not
+    // claim to be empty of records. Say they exist and that their real time is unknown.
+    const savedIn = savedOnly.filter((r) => r.timestamp > silentFrom && r.timestamp < next.timestamp);
+    const savedNote = savedIn.length
+      ? ` ${savedIn.length} saved-time record${savedIn.length > 1 ? 's' : ''} ("${savedIn[0].title}"${savedIn.length > 1 ? ' and more' : ''}) arrived on the phone in this window. Their real time is unknown, so they do not change this estimate.`
+      : '';
     const stayNote = stay ? ` The calendar has "${stay.title}" covering this time. That is a plan, not proof of presence.` : '';
     if (spansNight(prev.timestamp, next.timestamp, zoneOf(prev))) {
       out.push({
@@ -84,8 +91,8 @@ export function inferGaps(evidence0: Signal[], now: number): Signal[] {
         type: 'location',
         title: 'Likely rest / overnight stay',
         detail: stay
-          ? `No signals for ${Math.round(gap / 3600000)}h spanning late night. Fits the calendar entry "${stay.title}", which is a plan, not proof. Inferred from the gap, not captured.`
-          : `No signals for ${Math.round(gap / 3600000)}h spanning late night. Inferred from the gap, not captured.`,
+          ? `No signals for ${Math.round(gap / 3600000)}h spanning late night. Fits the calendar entry "${stay.title}", which is a plan, not proof. Inferred from the gap, not captured.${savedNote}`
+          : `No signals for ${Math.round(gap / 3600000)}h spanning late night. Inferred from the gap, not captured.${savedNote}`,
         place: prev.place ?? next.place,
         lat: prev.lat,
         lon: prev.lon,
@@ -98,7 +105,7 @@ export function inferGaps(evidence0: Signal[], now: number): Signal[] {
         title: `Likely travel: ${prevFix?.place ?? prev.place ?? 'unknown'} to ${next.place ?? 'unknown'}`,
         detail: `${moved.toFixed(0)} km between fixes with no signals for ${(
           gap / 3600000
-        ).toFixed(1)}h. Route and mode unknown.`,
+        ).toFixed(1)}h. Route and mode unknown.${savedNote}`,
         confidence: Math.min(0.7, 0.45 + moved / 500),
       });
     } else {
@@ -108,8 +115,8 @@ export function inferGaps(evidence0: Signal[], now: number): Signal[] {
         title: 'Unaccounted time',
         detail:
           moved > 3
-            ? `${(gap / 3600000).toFixed(1)}h with no captured signals. A fix next to this window is disputed, so no travel is assumed.${stayNote}`
-            : `${(gap / 3600000).toFixed(1)}h with no captured signals. Nothing is assumed about this window.${stayNote}`,
+            ? `${(gap / 3600000).toFixed(1)}h with no captured signals. A fix next to this window is disputed, so no travel is assumed.${stayNote}${savedNote}`
+            : `${(gap / 3600000).toFixed(1)}h with no captured signals. Nothing is assumed about this window.${stayNote}${savedNote}`,
         place: prev.place,
         confidence: 0.35,
       });

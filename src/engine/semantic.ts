@@ -69,8 +69,8 @@ const RAW_GROUPS: string[][] = [
 const GROUPS: string[][] = RAW_GROUPS.map((g) => g.map(stem));
 /** Very common verbs and generic nouns that carry no topic. Everything else in a question must appear in some record. */
 const GENERIC = new Set('take took make made get got go went come came give gave put set see saw look find found use used need want know think say said tell told ask asked hear heard send sent help leave left stop stopped start started end ended keep kept let try tried work worked call called show showed plan planned buy bought order ordered eat ate time hour hours minute minutes day days night week long far near problem issue thing things charge charged charges recommend recommended suggest suggested save saved record recordings recording note notes total contact anyone anything everything someone something any all some more most other another also over after before between since while kya aaya hua kiya'.split(' ').map((x) => stem(x)));
-const DATE_WORDS = new Set('yesterday today tomorrow ago morning evening afternoon tonight weekend month year'.split(' '));
-const SOFT = new Set('first last trip day night time during made along around near way week weekend today yesterday tomorrow kal aaj parso'.split(' '));
+const DATE_WORDS = new Set('yesterday today tomorrow ago morning evening afternoon tonight weekend month year current currently now latest recent recently present'.split(' '));
+const SOFT = new Set('first last trip day night time during made along around near way week weekend today yesterday tomorrow kal aaj parso current currently now latest recent recently present abhi'.split(' '));
 /** Mutually exclusive choices: an explicit one in the question must not be matched to a record that names a different one. */
 const MEALS = ['breakfast', 'lunch', 'dinner', 'supper'].map(stem);
 const PEOPLE = ['family', 'friend', 'group', 'mom', 'papa', 'ghar', ...GROUPS[1]];

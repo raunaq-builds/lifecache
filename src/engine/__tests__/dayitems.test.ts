@@ -131,3 +131,20 @@ test('store: attachment metadata persists across a simulated restart', async () 
   assert.equal(store.all[0].attachmentUri, 'file:///data/attachments/voice-1.m4a');
   assert.equal(store.all[0].attachmentMime, 'audio/m4a');
 });
+
+test('an inferred gap discloses saved-time records inside it without using them as anchors', () => {
+  const H = 3600000;
+  const t0 = Date.UTC(2026, 10, 28, 0, 0, 0);
+  const mk = (id: string, ts: number, extra: Record<string, unknown> = {}) => ({
+    id, type: 'photo' as const, timestamp: ts, title: id, source: 'sensor' as const,
+    confidence: 0.95, createdAt: ts, updatedAt: ts, tz: 'UTC', ...extra,
+  });
+  const gaps = inferGaps([mk('a', t0), mk('saved1', t0 + 3 * H, { timeBasis: 'saved' }), mk('b', t0 + 12 * H)], t0 + 13 * H);
+  assert.equal(gaps.length, 1);
+  assert.equal(gaps[0].timestamp, t0);
+  assert.equal(gaps[0].endTime, t0 + 12 * H);
+  assert.match(gaps[0].detail ?? '', /1 saved-time record/);
+  assert.match(gaps[0].detail ?? '', /real time is unknown/);
+  const none = inferGaps([mk('a', t0), mk('b', t0 + 12 * H)], t0 + 13 * H);
+  assert.doesNotMatch(none[0].detail ?? '', /saved-time/);
+});

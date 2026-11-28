@@ -95,3 +95,11 @@ test('continuation must come from the record it follows, not another record or i
   assert.equal(gv('At 12:30 PM you had a garage visit. The mechanic was friendly.').ok, false);
   assert.equal(gv('Radiator hose replaced.').ok, false);
 });
+
+test('ordinary framing words ("day", "morning", "around") no longer reject a grounded answer', () => {
+  assert.equal(gv('During the day, at 12:30 PM you had a garage visit at Muzaffarnagar. Later in the day, at 3:05 PM you saved a garage invoice PDF at Muzaffarnagar.').ok, true);
+});
+test('framing words do not let invented events through', () => {
+  assert.equal(gv('During the day, at 12:30 PM you had lunch at Muzaffarnagar.').ok, false);
+  assert.equal(gv('At 12:30 PM you had a garage visit at Muzaffarnagar and then caught a flight.').ok, false);
+});

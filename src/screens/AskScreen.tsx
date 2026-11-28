@@ -19,6 +19,7 @@ import { AiAnswer } from '../components/AiAnswer';
 import { isModelReady, generateAskAnswer } from '../ai/aiEngine';
 import { embedReady, embedQuestionAndRecords } from '../ai/embedder';
 import { semanticAnswer, SemanticResult } from '../engine/semantic';
+import { latestFixAnswer, NowAnswer } from '../engine/nowIntent';
 import { runSemBatch } from '../ai/semBatch';
 
 const SUGGESTIONS = [
@@ -39,6 +40,7 @@ export function AskScreen({
   const [text, setText] = useState('');
   const [answer, setAnswer] = useState<QueryAnswer | null>(null);
   const [asked, setAsked] = useState('');
+  const [nowAns, setNowAns] = useState<NowAnswer | null>(null);
   const [aiReady, setAiReady] = useState(false);
   const [aiRun, setAiRun] = useState<(() => Promise<import('../ai/aiEngine').GenResult>) | null>(null);
 
@@ -64,8 +66,18 @@ export function AskScreen({
       } else setBatchMsg('Batch not run: only for the built-in SAMPLE records.');
       return;
     }
-    const a = answerQuery(q, signals, Date.now());
     const seq = ++askSeq.current;
+    const na = latestFixAnswer(q, signals, Date.now());
+    setNowAns(na);
+    if (na) {
+      // Current-location questions are answered from the newest recorded fix, never from keyword or semantic search.
+      setSem({ phase: 'off' });
+      setAnswer(null);
+      setAsked(q);
+      setAiRun(null);
+      return;
+    }
+    const a = answerQuery(q, signals, Date.now());
     // On device, hold the keyword view back from the first frame so it never flashes beside the semantic card.
     setSem({ phase: Platform.OS !== 'web' ? 'running' : 'off' });
     if (Platform.OS !== 'web') {
@@ -141,6 +153,15 @@ export function AskScreen({
         ))}
       </ScrollView>
 
+      {nowAns ? (
+        <View style={styles.answerHead}>
+          <Text style={styles.answerHeadline}>{nowAns.headline}</Text>
+          {nowAns.lines.map((l, i) => (
+            <Text key={i} style={styles.emptyText}>{l}</Text>
+          ))}
+          {nowAns.kind === 'fix' ? <Badge label="EVIDENCE: RECORDED FIX" color={theme.evidence} filled /> : null}
+        </View>
+      ) : null}
       {answer ? (
         <View>
           <SectionLabel>{asked}</SectionLabel>
