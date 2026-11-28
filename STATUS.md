@@ -8,10 +8,11 @@ Updated 29 Nov 2026. Working branch: `fix-core` (baseline `6d5efd5`).
 - `npm ci` completed on Node 24.13.1. `npx tsc --noEmit` passed. The documented stubbed test script passed 143/143 using Git Bash on Windows.
 - `npx expo lint` generated a default configuration and reported 40 errors and 34 warnings in the existing code. The generated configuration and dependency edits were removed; the project did not previously have an ESLint configuration.
 - An isolated Android SDK 36 emulator was configured in the temporary directory. Its first boot reached ADB offline; it was stopped to free memory. No app was tested on it.
+- Isolated Android prebuild completed. Expo's Windows package-refactor glob stalled on backslash paths; a temporary local normalization workaround let prebuild finish, and the installed file was restored and hash-checked afterward.
 
 ## Next action
 
-Complete the isolated unminified Android diagnostic build with `-PrnllamaBuildFromSource=false`, boot the emulator, and run the photo-to-Recap and model-load checks. Prebuild was started in `%TEMP%\lifecache-build-work`; inspect its result before building. Available disk space was approximately 9 GB during setup, so monitor it. The stub test script left its temporary copy at `%TEMP%\tmp.IQu4iuKtfV`.
+Complete the isolated unminified x86_64 Android diagnostic build with `-PrnllamaBuildFromSource=false`, boot the emulator, and run the photo-to-Recap and model-load checks. Build is running in `%TEMP%\lifecache-build-work`. Available disk space was approximately 9 GB during setup, so monitor it. The stub test script left its temporary copy at `%TEMP%\tmp.IQu4iuKtfV`.
 
 ## Blockers and unchecked work
 
