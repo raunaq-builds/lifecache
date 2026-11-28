@@ -50,7 +50,7 @@ export interface DayRecap {
 
 function distTravelledKm(signals: Signal[]): number {
   const locs = signals
-    .filter((s) => s.lat != null && s.lon != null)
+    .filter((s) => s.lat != null && s.lon != null && s.timeBasis !== 'saved')
     .sort((a, b) => a.timestamp - b.timestamp);
   let km = 0;
   for (let i = 1; i < locs.length; i++) {

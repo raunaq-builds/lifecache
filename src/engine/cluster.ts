@@ -114,6 +114,8 @@ export function clusterSignals(signals: Signal[]): EventCluster[] {
       let split = gap > CLUSTER_GAP_MS;
       if (
         !split &&
+        last.timeBasis !== 'saved' &&
+        s.timeBasis !== 'saved' &&
         last.lat != null &&
         last.lon != null &&
         s.lat != null &&

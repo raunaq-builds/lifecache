@@ -31,7 +31,9 @@ const idFor = (kind: string, from: number, to: number) => `inf-${kind}-${from}-$
  * Every output is source 'inferred' with a confidence well below real evidence.
  * This is deterministic heuristics, not an AI model.
  */
-export function inferGaps(evidence: Signal[], now: number): Signal[] {
+export function inferGaps(evidence0: Signal[], now: number): Signal[] {
+  // A save-time record's time is when the file arrived, not an event time: it never anchors movement or ends a silent window.
+  const evidence = evidence0.filter((s) => s.timeBasis !== 'saved');
   const sorted = [...evidence].sort((a, b) => a.timestamp - b.timestamp);
   const out: Signal[] = [];
   // A fix another record contradicts is not a safe anchor for a travel guess.
@@ -120,7 +122,9 @@ export function inferGaps(evidence: Signal[], now: number): Signal[] {
  * Contradiction handling: flag signal pairs that cannot both be true.
  * The app surfaces these instead of silently picking one.
  */
-export function detectContradictions(evidence: Signal[]): Contradiction[] {
+export function detectContradictions(evidence0: Signal[]): Contradiction[] {
+  // Never combine a save-time (arrival) timestamp with capture GPS: that would invent impossible travel.
+  const evidence = evidence0.filter((s) => s.timeBasis !== 'saved');
   const sorted = [...evidence].sort((a, b) => a.timestamp - b.timestamp);
   const out: Contradiction[] = [];
 

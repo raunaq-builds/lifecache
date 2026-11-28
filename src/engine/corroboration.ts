@@ -168,6 +168,7 @@ export function inferUnverifiedPlans(evidence: Signal[], now: number): Signal[] 
     const other = evidence.some(
       (s) =>
         s.id !== c.id &&
+        s.timeBasis !== 'saved' &&
         CONFIRMING.includes(s.type) &&
         s.timestamp >= lo &&
         s.timestamp <= hi &&
