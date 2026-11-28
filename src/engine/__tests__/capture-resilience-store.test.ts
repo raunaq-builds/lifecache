@@ -64,3 +64,34 @@ test('failed tombstone write keeps the warning even when the records write succe
   assert.equal(JSON.parse(adapter.data.get('lifecache.tombstones.v1')!).includes('ext-1'), true, 'tombstone is durable after retry');
   assert.equal(st.hadPersistFailure, false, 'warning clears once tombstones are durable');
 });
+
+test('retrySave: clears only on a real success, covers both writes, and never runs after a read failure', async () => {
+  const adapter = memoryAdapter();
+  st.setAdapter(adapter);
+  st.resetForTests();
+  await st.load(() => []);
+  const realSet = adapter.setItem;
+  let full = true;
+  adapter.setItem = async (k, v) => { if (full) throw new Error('storage full'); return realSet(k, v); };
+  const sig = await st.add({ type: 'calendar', timestamp: 5, title: 'ev', source: 'imported', externalId: 'ext-9' } as never);
+  await st.remove(sig.id);
+  await st.add({ type: 'note', timestamp: 6, title: 'kept in memory' } as never);
+  assert.equal(st.hadPersistFailure, true);
+  assert.equal(await st.retrySave(), false, 'still full: retry must not claim success');
+  assert.equal(st.hadPersistFailure, true);
+  full = false;
+  assert.equal(await st.retrySave(), true);
+  assert.equal(st.hadPersistFailure, false);
+  assert.ok(JSON.parse(adapter.data.get('lifecache.signals.v1')!).some((x: { title: string }) => x.title === 'kept in memory'), 'the in-memory record is now durable');
+  assert.ok(JSON.parse(adapter.data.get('lifecache.tombstones.v1')!).includes('ext-9'), 'tombstone durable too');
+
+  // read failure: retry must not overwrite the unreadable stored copy
+  const a2 = memoryAdapter();
+  a2.data.set('lifecache.signals.v1', '[{"id":"real-1",');
+  st.setAdapter(a2);
+  st.resetForTests();
+  await st.load(() => []);
+  assert.equal(st.hadReadFailure, true);
+  assert.equal(await st.retrySave(), false);
+  assert.equal(a2.data.get('lifecache.signals.v1'), '[{"id":"real-1",', 'unreadable copy untouched');
+});

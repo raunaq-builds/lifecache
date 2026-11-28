@@ -178,6 +178,16 @@ export default function App() {
                     ? 'Your saved records could not be read. A backup copy of them was kept on this phone. Anything you add now will NOT be saved after you close the app.'
                     : 'The phone could not save your latest records. They are visible now but may be lost when you close the app. Free up storage and try again.'}
                 </Text>
+                {!store.hadReadFailure ? (
+                  <Pressable
+                    onPress={() => { store.retrySave(); }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Try saving again"
+                    style={{ marginTop: 10, alignSelf: 'flex-start', paddingVertical: 8, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: '#ff9b9b' }}
+                  >
+                    <Text style={styles.saveWarnText}>Try saving again</Text>
+                  </Pressable>
+                ) : null}
               </View>
             ) : null}
             {body()}</View>

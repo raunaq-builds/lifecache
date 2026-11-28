@@ -132,6 +132,13 @@ class Store {
     }
   }
 
+  /** User-triggered retry after a write failure. Never runs after a read failure (the unreadable stored copy must not be overwritten). Returns true only if nothing is failing afterwards. */
+  async retrySave(): Promise<boolean> {
+    if (this.readFailed) return false;
+    await this.persist();
+    return !this.hadPersistFailure;
+  }
+
   private async persist() {
     // Never write over stored data that could not be read this session: the
     // on-disk copy (and its backup) may still be recoverable.

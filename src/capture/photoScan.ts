@@ -102,6 +102,8 @@ TaskManager.defineTask(PHOTO_SCAN_TASK, async () => {
     if (!isLoaded()) await loadCaptureState();
     if (!isCaptureActive('photos')) return BackgroundFetch.BackgroundFetchResult.NoData;
     const r = await scanNewPhotos();
+    // Counts only, no record content: lets a device test see that the task body ran headless.
+    console.log(`LC-HEADLESS photo-scan scanned=${r.scanned} added=${r.added}`);
     return r.added > 0
       ? BackgroundFetch.BackgroundFetchResult.NewData
       : BackgroundFetch.BackgroundFetchResult.NoData;
