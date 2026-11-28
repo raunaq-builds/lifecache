@@ -21,7 +21,7 @@ import * as TaskManager from 'expo-task-manager';
 import { store } from '../store';
 import { isCaptureActive, getCaptureState, setLastPhotoScan, isLoaded, loadCaptureState } from './captureState';
 import { planPhotoScan, PhotoLib, PhotoAsset } from './photoScanCore';
-import { attachPhotoText, nativeRecognizer } from './photoText';
+import { processPendingPhotoText, nativeRecognizer } from './photoText';
 
 export const PHOTO_SCAN_TASK = 'lifecache-photo-scan';
 
@@ -90,10 +90,29 @@ export async function importEarlierPhotos(): Promise<ScanResult> {
   const startedAt = Date.now();
   const plan = await planPhotoScan(lib, 0, startedAt, 'history');
   if (!isCaptureActive('photos')) return { scanned: false, added: 0, reason: 'off' };
-  if (isCaptureActive('photoText')) await attachPhotoText(plan.inputs, plan.uris, nativeRecognizer(), () => isCaptureActive('photoText'));
   const added = plan.inputs.length ? await store.importUnique(plan.inputs) : 0;
   if (!(getCaptureState().lastPhotoScan > 0)) setLastPhotoScan(startedAt);
   return { scanned: true, added };
+}
+
+/** Optional text reading: its own consent, its own queue, retried on every scan until each picture is read or given up. */
+export async function readPendingPhotoText(): Promise<number> {
+  if (!isCaptureActive('photoText')) return 0;
+  try {
+    return await processPendingPhotoText({
+      all: () => store.all,
+      update: (id, patch) => store.update(id, patch),
+      uriOf: async (assetId) => {
+        const info = await MediaLibrary.getAssetInfoAsync(assetId);
+        return info?.localUri ?? info?.uri ?? null;
+      },
+      recognize: nativeRecognizer(),
+      allowed: () => isCaptureActive('photoText'),
+      since: getCaptureState().photoTextSince ?? Number.MAX_SAFE_INTEGER,
+    });
+  } catch {
+    return 0;
+  }
 }
 
 async function runScan(): Promise<ScanResult> {
@@ -109,9 +128,9 @@ async function runScan(): Promise<ScanResult> {
   const plan = await planPhotoScan(lib, getCaptureState().lastPhotoScan || 0, startedAt);
   // Consent may have been withdrawn while the library was read.
   if (!isCaptureActive('photos')) return { scanned: false, added: 0, reason: 'off' };
-  if (isCaptureActive('photoText')) await attachPhotoText(plan.inputs, plan.uris, nativeRecognizer(), () => isCaptureActive('photoText'));
   const added = plan.inputs.length ? await store.importUnique(plan.inputs) : 0;
   setLastPhotoScan(plan.watermark);
+  await readPendingPhotoText();
   return { scanned: true, added };
 }
 

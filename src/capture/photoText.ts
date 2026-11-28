@@ -1,13 +1,17 @@
 /**
- * Optional, separately consented text reading for new photos and screenshots.
- * Runs on this phone only (ML Kit on-device recogniser, no network). Recognised characters can
- * be wrong, so the result keeps the exact quoted spans with a misread caution and never says what they mean.
- * Without the native module (or when it fails) the record stays name and time only.
+ * Optional, separately consented text reading for photos and screenshots already captured by the photo source.
+ * Runs on this phone only (ML Kit on-device recogniser, no network). Recognised characters can be wrong, so the
+ * result keeps exact quoted spans with a misread caution and never says what they mean.
+ *
+ * Reading is a queue derived from the stored records, not from the scan watermark: a picture that was not read
+ * (over the per-run cap, read failed, consent was off or paused, no recogniser) stays pending and is retried on a
+ * later run, up to MAX_TRIES failures. Only records captured after the text source was switched on are read.
  */
-import { readImageText, ImageTextRecognizer, ContentRead } from '../engine/textRead';
-import type { NewSignal } from '../store';
+import { readImageText, ImageTextRecognizer } from '../engine/textRead';
+import type { Signal } from '../types';
 
-export const MAX_TEXT_READS_PER_SCAN = 20;
+export const MAX_TEXT_READS_PER_RUN = 20;
+export const MAX_TRIES = 3;
 
 /** Lazy so a build without the native module still runs; returns null when unavailable. */
 export function nativeRecognizer(): ImageTextRecognizer | null {
@@ -24,26 +28,61 @@ export function nativeRecognizer(): ImageTextRecognizer | null {
 
 const READ_DETAIL = 'Text in the picture was read on this phone (it can be misread). Only exact quoted text is kept; what it means is not claimed';
 
-/** Fills contentRead on up to MAX_TEXT_READS_PER_SCAN photo/screenshot inputs. Pure apart from the injected recogniser. */
-export async function attachPhotoText(
-  inputs: NewSignal[],
-  uris: Record<string, string>,
-  recognize: ImageTextRecognizer | null,
-  stillAllowed: () => boolean = () => true,
-): Promise<number> {
-  let reads = 0;
-  for (const i of inputs) {
-    if (reads >= MAX_TEXT_READS_PER_SCAN || !stillAllowed()) break;
-    const uri = i.externalId ? uris[i.externalId] : undefined;
-    if (!uri || (i.type !== 'photo' && i.type !== 'screenshot')) continue;
-    reads++;
-    const r: ContentRead = await readImageText(i.title, uri, recognize);
-    if (r.status === 'read' && r.items.length) {
-      i.contentRead = r;
-      i.detail = `${i.detail ?? ''}. ${READ_DETAIL}`;
-    } else if (r.status === 'failed') {
-      i.contentRead = r;
+export function isPendingTextRead(s: Signal, since: number): boolean {
+  return (
+    (s.type === 'photo' || s.type === 'screenshot') &&
+    s.source === 'sensor' &&
+    typeof s.externalId === 'string' &&
+    s.externalId.startsWith('photo:') &&
+    !s.textReadDone &&
+    s.contentRead?.status !== 'read' &&
+    (s.textReadTries ?? 0) < MAX_TRIES &&
+    s.createdAt >= since
+  );
+}
+
+export interface TextReadDeps {
+  all: () => Signal[];
+  update: (id: string, patch: Partial<Signal>) => Promise<void>;
+  /** Image uri for a stored record's asset id; null if the file is gone. */
+  uriOf: (assetId: string) => Promise<string | null>;
+  recognize: ImageTextRecognizer | null;
+  /** Re-checked before every read: false when consent is withdrawn, paused or the source is off. */
+  allowed: () => boolean;
+  since: number;
+  max?: number;
+}
+
+/** Reads up to `max` pending pictures, newest first. Returns how many were attempted. */
+export async function processPendingPhotoText(d: TextReadDeps): Promise<number> {
+  if (!d.recognize) return 0; // nothing is consumed: they stay pending until a recogniser exists
+  const max = d.max ?? MAX_TEXT_READS_PER_RUN;
+  const queue = d.all().filter((s) => isPendingTextRead(s, d.since)).sort((a, b) => b.timestamp - a.timestamp);
+  let n = 0;
+  for (const s of queue) {
+    if (n >= max || !d.allowed()) break;
+    n++;
+    const assetId = (s.externalId as string).slice('photo:'.length);
+    const tries = s.textReadTries ?? 0;
+    let uri: string | null = null;
+    try {
+      uri = await d.uriOf(assetId);
+    } catch {
+      uri = null;
+    }
+    if (!uri) {
+      await d.update(s.id, { textReadTries: tries + 1 });
+      continue;
+    }
+    const r = await readImageText(s.title, uri, d.recognize);
+    if (!d.allowed()) break; // consent withdrawn while reading: store nothing from this read
+    if (r.status === 'failed') {
+      await d.update(s.id, { textReadTries: tries + 1 });
+    } else if (r.status === 'read' && r.items.length) {
+      await d.update(s.id, { contentRead: r, textReadDone: true, detail: `${s.detail ?? ''}. ${READ_DETAIL}` });
+    } else {
+      await d.update(s.id, { textReadDone: true }); // read fine, no amounts/dates/times found
     }
   }
-  return reads;
+  return n;
 }

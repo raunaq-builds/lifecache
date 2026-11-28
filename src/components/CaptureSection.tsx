@@ -17,7 +17,7 @@ import {
   isLocationCaptureRunning,
   reconcileLocationCapture,
 } from '../capture/locationCapture';
-import { scanNewPhotos, importEarlierPhotos, reconcilePhotoScan, getBackgroundScanStatus, BackgroundScanStatus } from '../capture/photoScan';
+import { scanNewPhotos, readPendingPhotoText, importEarlierPhotos, reconcilePhotoScan, getBackgroundScanStatus, BackgroundScanStatus } from '../capture/photoScan';
 import { scanCalendar } from '../capture/calendarScan';
 import { setupNotificationControl, syncControlNotification } from '../capture/notificationControl';
 import * as MediaLibrary from 'expo-media-library/legacy';
@@ -332,7 +332,7 @@ export function CaptureSection() {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.name}>Read text in new photos (optional)</Text>
                   <Text style={styles.meta}>
-                    Reads the words in new photos and screenshots on this phone only; nothing is uploaded. Only exact quoted text is kept (amounts, dates, times) and it can be misread. What it means is never claimed. Off by default. Does not read photos already in your library.
+                    Reads the words in new photos and screenshots on this phone only; nothing is uploaded. Only exact quoted text is kept (amounts, dates, times) and it can be misread. What it means is never claimed. Off by default. Only photos captured after you turn this on are read, a few at a time, and anything not read yet is retried later.
                   </Text>
                 </View>
                 <Switch
@@ -340,7 +340,7 @@ export function CaptureSection() {
                   accessibilityState={{ checked: state.sources.photoText }}
                   value={state.sources.photoText}
                   disabled={busy || state.pauseAll}
-                  onValueChange={(v) => setSourceEnabled('photoText', v)}
+                  onValueChange={(v) => { setSourceEnabled('photoText', v); if (v) void readPendingPhotoText(); }}
                 />
               </View>
             ) : null}

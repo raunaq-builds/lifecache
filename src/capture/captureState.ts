@@ -19,6 +19,8 @@ export interface CaptureState {
     /** Separate opt-in: read the text inside new photos/screenshots on this phone. Needs `photos` on as well. */
     photoText: boolean;
   };
+  /** Epoch ms when text reading was switched on. Only records captured after this are read. */
+  photoTextSince?: number;
   /** Epoch ms of last photo library scan (watermark). */
   lastPhotoScan: number;
   /** Epoch ms of last calendar scan. */
@@ -80,7 +82,10 @@ export const setConsent = (given: boolean) =>
   update({ consentAsked: true, consentGiven: given, ...(given ? {} : { sources: { location: false, photos: false, calendar: false, photoText: false } }) });
 export const setPauseAll = (v: boolean) => update({ pauseAll: v });
 export const setSourceEnabled = (src: 'location' | 'photos' | 'calendar' | 'photoText', v: boolean) =>
-  update({ sources: { ...state.sources, [src]: v } });
+  update({
+    sources: { ...state.sources, [src]: v },
+    ...(src === 'photoText' && v && !state.sources.photoText ? { photoTextSince: Date.now() } : {}),
+  });
 export const setLastPhotoScan = (ts: number) => update({ lastPhotoScan: ts });
 export const setCalendarEmptyStreak = (n: number) => update({ calendarEmptyStreak: n });
 export const setLastCalendarScan = (ts: number) => update({ lastCalendarScan: ts });

@@ -31,6 +31,10 @@ export interface Signal {
   attachmentMime?: string;
   /** Result of reading the attached file's text on this phone (pattern matching, not AI). Absent = the file was not examined. */
   contentRead?: import('./engine/textRead').ContentRead;
+  /** Picture-text read attempts that failed or could not run. Capped so a bad file is not retried forever. */
+  textReadTries?: number;
+  /** True once a picture-text read finished (with or without figures), so it is not repeated. */
+  textReadDone?: boolean;
   /** Stable id from the capture source (photo asset id, calendar instance id). Used to never import the same item twice. */
   externalId?: string;
   /** Set by the device calendar for all-day entries. Absent for other records. */
