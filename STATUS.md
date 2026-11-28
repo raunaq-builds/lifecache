@@ -9,10 +9,11 @@ Updated 29 Nov 2026. Working branch: `fix-core` (baseline `6d5efd5`).
 - `npx expo lint` generated a default configuration and reported 40 errors and 34 warnings in the existing code. The generated configuration and dependency edits were removed; the project did not previously have an ESLint configuration.
 - An isolated Android SDK 36 emulator was configured in the temporary directory. Its first boot reached ADB offline; it was stopped to free memory. No app was tested on it.
 - Isolated Android prebuild completed. Expo's Windows package-refactor glob stalled on backslash paths; a temporary local normalization workaround let prebuild finish, and the installed file was restored and hash-checked afterward.
+- First unminified x86_64 diagnostic build failed after 18 minutes at `:app:buildCMakeRelWithDebInfo[x86_64]`: Ninja could not create a deeply nested `safeareacontext` object directory. This is consistent with a Windows path-length limit, not a proven app defect. No APK resulted.
 
 ## Next action
 
-Complete the isolated unminified x86_64 Android diagnostic build with `-PrnllamaBuildFromSource=false`, boot the emulator, and run the photo-to-Recap and model-load checks. Build is running in `%TEMP%\lifecache-build-work`. Available disk space was approximately 9 GB during setup, so monitor it. The stub test script left its temporary copy at `%TEMP%\tmp.IQu4iuKtfV`.
+Retry the isolated unminified x86_64 Android diagnostic build with `-PrnllamaBuildFromSource=false` from the short `L:` mapping of `%TEMP%\lifecache-build-work`, then boot the emulator and run the photo-to-Recap and model-load checks. Available disk space fell below 7 GB during the first build, so monitor it. The stub test script left its temporary copy at `%TEMP%\tmp.IQu4iuKtfV`.
 
 ## Blockers and unchecked work
 
