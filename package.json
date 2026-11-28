@@ -6,9 +6,10 @@
     "@expo/metro-runtime": "~58.0.17",
     "@react-native-async-storage/async-storage": "2.2.0",
     "expo": "~58.1.0",
+    "expo-asset": "~58.0.21",
     "expo-audio": "~58.0.12",
-    "expo-calendar": "~58.0.8",
     "expo-background-task": "~58.0.13",
+    "expo-calendar": "~58.0.8",
     "expo-clipboard": "~58.0.4",
     "expo-document-picker": "~58.0.5",
     "expo-file-system": "~58.0.15",
@@ -31,7 +32,6 @@
   "devDependencies": {
     "@types/node": "^26.6.11",
     "@types/react": "~19.3.0",
-    "eas-cli": "^27.11.0",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3"
   },
