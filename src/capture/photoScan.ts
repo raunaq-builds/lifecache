@@ -8,7 +8,7 @@
  *   it); the image file itself stays in the user's library. Files in a
  *   Screenshots album (or named Screenshot...) become Screenshot records.
  *   Pictures and screenshots are NOT analysed.
- * - First scan imports only the newest 60. Later scans page through all
+ * - First scan imports nothing (capture starts from now); the newest 60 earlier photos are a separate opt-in. Later scans page through all
  *   photos created since the last scan, up to a bound frozen at scan start.
  * - Records are labeled source 'sensor' so they are never confused with
  *   manual entries.
@@ -75,6 +75,24 @@ const lib: PhotoLib = {
     return info.location ? { latitude: info.location.latitude, longitude: info.location.longitude } : null;
   },
 };
+
+/**
+ * Explicit opt-in only: import the newest FIRST_SCAN_CAP photos that were already in the library before capture started.
+ * Never called by the automatic or background scan. Does not move an existing watermark.
+ */
+export async function importEarlierPhotos(): Promise<ScanResult> {
+  if (!isLoaded()) await loadCaptureState();
+  if (!store.isReady) await store.load(() => []);
+  if (!isCaptureActive('photos')) return { scanned: false, added: 0, reason: 'off' };
+  const perm = await MediaLibrary.getPermissionsAsync();
+  if (!perm.granted) return { scanned: false, added: 0, reason: 'no-permission' };
+  const startedAt = Date.now();
+  const plan = await planPhotoScan(lib, 0, startedAt, 'history');
+  if (!isCaptureActive('photos')) return { scanned: false, added: 0, reason: 'off' };
+  const added = plan.inputs.length ? await store.importUnique(plan.inputs) : 0;
+  if (!(getCaptureState().lastPhotoScan > 0)) setLastPhotoScan(startedAt);
+  return { scanned: true, added };
+}
 
 async function runScan(): Promise<ScanResult> {
   // Headless safety: the BackgroundFetch task can run in a process where no

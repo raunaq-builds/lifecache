@@ -42,14 +42,22 @@ export const isScreenshot = (a: PhotoAsset, albums: Record<string, string>): boo
   /screenshot/i.test(a.albumId ? albums[a.albumId] ?? '' : '') || /^screenshot/i.test(a.filename ?? '');
 
 /**
- * Plan one scan. First scan: the newest FIRST_SCAN_CAP photos only (the
+ * Plan one scan. First scan: nothing by default (from now); newest FIRST_SCAN_CAP photos only on explicit opt-in (the
  * UI says so). Later scans: everything created since the watermark, oldest
  * first, in pages, up to a frozen upper bound taken at scan start, so
  * photos taken mid-scan wait for the next scan instead of being lost.
  * Records carry externalId so overlap is harmless.
  */
-export async function planPhotoScan(lib: PhotoLib, since: number, startedAt: number): Promise<CoreResult> {
+export type FirstScanMode = 'from-now' | 'history';
+
+/**
+ * With no watermark yet, the default is "from now": turning photo capture on starts processing from that
+ * moment and imports nothing already in the library. Earlier photos are a separate, explicit opt-in
+ * (`mode: 'history'`, newest FIRST_SCAN_CAP only).
+ */
+export async function planPhotoScan(lib: PhotoLib, since: number, startedAt: number, mode: FirstScanMode = 'from-now'): Promise<CoreResult> {
   const firstScan = since <= 0;
+  if (firstScan && mode === 'from-now') return { inputs: [], watermark: startedAt, partial: false, firstScan: true };
   const albums = await lib.albumTitles().catch(() => ({} as Record<string, string>));
   const assets: PhotoAsset[] = [];
   let partial = false;

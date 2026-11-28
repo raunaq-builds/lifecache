@@ -58,7 +58,7 @@ const mkPhoto = (i: number, extra: Partial<PhotoAsset> = {}): PhotoAsset => ({ i
 
 test('photo scan: first scan imports only the newest 60 even for a huge library', async () => {
   const lib = fakeLib(Array.from({ length: 500 }, (_, i) => mkPhoto(i)));
-  const r = await planPhotoScan(lib, 0, 1_000_000);
+  const r = await planPhotoScan(lib, 0, 1_000_000, 'history');
   assert.equal(r.inputs.length, FIRST_SCAN_CAP);
   assert.ok(r.firstScan);
   assert.equal(r.inputs[0].externalId, 'photo:p499');
@@ -153,4 +153,12 @@ test('save-time (undated) records are never counted as agreement and say so', as
   assert.equal(mixed.label, 'one kind of record', 'a save-time photo does not make a second kind');
   const real = eventConfidence(cl([mk('a', 'photo', { confidence: 0.9 }), mk('c', 'location', { confidence: 0.9 })]));
   assert.equal(real.label, 'two kinds agree', 'dated records still corroborate');
+});
+
+test('first scan defaults to "from now": nothing already in the library is imported, watermark starts at scan start', async () => {
+  const lib = fakeLib(Array.from({ length: 200 }, (_, i) => mkPhoto(i)));
+  const r = await planPhotoScan(lib, 0, 1_000_000);
+  assert.equal(r.inputs.length, 0);
+  assert.equal(r.watermark, 1_000_000);
+  assert.ok(r.firstScan);
 });

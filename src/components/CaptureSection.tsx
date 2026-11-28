@@ -17,7 +17,7 @@ import {
   isLocationCaptureRunning,
   reconcileLocationCapture,
 } from '../capture/locationCapture';
-import { scanNewPhotos, reconcilePhotoScan, getBackgroundScanStatus, BackgroundScanStatus } from '../capture/photoScan';
+import { scanNewPhotos, importEarlierPhotos, reconcilePhotoScan, getBackgroundScanStatus, BackgroundScanStatus } from '../capture/photoScan';
 import { scanCalendar } from '../capture/calendarScan';
 import { setupNotificationControl, syncControlNotification } from '../capture/notificationControl';
 import * as MediaLibrary from 'expo-media-library/legacy';
@@ -173,7 +173,7 @@ export function CaptureSection() {
         }
         setSourceEnabled('photos', true);
         const r = await scanNewPhotos();
-        setScanMsg(r.scanned ? `First scan: ${r.added} new photo${r.added === 1 ? '' : 's'} imported.` : 'Scan did not run.');
+        setScanMsg(r.scanned ? 'Photo capture is on. It starts from now: photos already in your library are not imported unless you choose "Import earlier photos".' : 'Scan did not run.');
       } else {
         setSourceEnabled('photos', false);
       }
@@ -182,6 +182,22 @@ export function CaptureSection() {
     } finally {
       setBusy(false);
       refreshPerms();
+    }
+  };
+
+  const importEarlier = async () => {
+    setBusy(true);
+    try {
+      const r = await importEarlierPhotos();
+      setScanMsg(
+        r.scanned
+          ? `Imported ${r.added} earlier photo${r.added === 1 ? '' : 's'} (newest 60 already in your library, name, time and GPS only).`
+          : r.reason === 'no-permission'
+            ? 'No photo permission.'
+            : 'Photo capture is off.',
+      );
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -282,7 +298,7 @@ export function CaptureSection() {
                 <Text style={styles.name}>New photos</Text>
                 <Text style={styles.meta}>
                   Imports new photos and screenshots since the last scan (name, time, GPS if the photo has it).
-                  Pictures are not analysed. Images stay in your library; only the record appears here. The first scan takes the newest 60. Scans on app open and
+                  Pictures are not analysed. Images stay in your library; only the record appears here. Capture starts from the moment you turn it on; photos already in your library are not touched unless you choose to import earlier ones. Scans on app open and
                   in the background when the OS allows it.
                 </Text>
               </View>
@@ -304,6 +320,11 @@ export function CaptureSection() {
             {state.sources.photos ? (
               <Pressable style={[styles.btn, styles.btnGhost]} onPress={scanNow} disabled={busy || state.pauseAll}>
                 <Text style={[styles.btnText, styles.btnGhostText]}>Scan now</Text>
+              </Pressable>
+            ) : null}
+            {state.sources.photos ? (
+              <Pressable style={[styles.btn, styles.btnGhost]} onPress={importEarlier} disabled={busy || state.pauseAll} accessibilityLabel="Import earlier photos">
+                <Text style={[styles.btnText, styles.btnGhostText]}>Import earlier photos (newest 60, optional)</Text>
               </Pressable>
             ) : null}
             {!photoPerm && state.sources.photos ? (

@@ -102,6 +102,6 @@ test('undated files (no capture date) import by save time, labelled, within the 
   const u1 = later.inputs.find((i) => i.externalId === 'photo:u1')!;
   assert.equal(u1.timestamp, 45000);
   assert.match(u1.detail ?? '', /saved to the phone, not when it was taken/);
-  const first = await planPhotoScan(lib, 0, 50000);
+  const first = await planPhotoScan(lib, 0, 50000, 'history');
   assert.ok(first.inputs.some((i) => i.externalId === 'photo:u0'), 'first scan takes newest files incl. older undated');
 });
