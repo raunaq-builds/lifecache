@@ -10,10 +10,11 @@ Updated 29 Nov 2026. Working branch: `fix-core` (baseline `6d5efd5`).
 - An isolated Android SDK 36 emulator was configured in the temporary directory. Its first boot reached ADB offline; it was stopped to free memory. No app was tested on it.
 - Isolated Android prebuild completed. Expo's Windows package-refactor glob stalled on backslash paths; a temporary local normalization workaround let prebuild finish, and the installed file was restored and hash-checked afterward.
 - First unminified x86_64 diagnostic build failed after 18 minutes at `:app:buildCMakeRelWithDebInfo[x86_64]`: Ninja could not create a deeply nested `safeareacontext` object directory. This is consistent with a Windows path-length limit, not a proven app defect. No APK resulted.
+- A retry with the project at the root of a mapped drive failed because Expo autolinking did not find the root `package.json`. Mapping its parent instead made the standalone autolinking command pass; a build retry is running from that shorter path.
 
 ## Next action
 
-Retry the isolated unminified x86_64 Android diagnostic build with `-PrnllamaBuildFromSource=false` from the short `L:` mapping of `%TEMP%\lifecache-build-work`, then boot the emulator and run the photo-to-Recap and model-load checks. Available disk space fell below 7 GB during the first build, so monitor it. The stub test script left its temporary copy at `%TEMP%\tmp.IQu4iuKtfV`.
+Complete the isolated unminified x86_64 Android diagnostic build with `-PrnllamaBuildFromSource=false` from `L:\lifecache-build-work` (`L:` maps to `%TEMP%`), then boot the emulator and run the photo-to-Recap and model-load checks. Available disk space fell below 7 GB during the first build, so monitor it. The stub test script left its temporary copy at `%TEMP%\tmp.IQu4iuKtfV`.
 
 ## Blockers and unchecked work
 
