@@ -1,0 +1,10 @@
+Synthetic photo-to-Recap check on Android emulator, 29 Nov 2026
+
+Artifact: unminified x86_64 diagnostic APK, source b3a4266, prebuilt llama.rn; SHA-256 81c3759f0d7f4e08e68bcf4494c1b829d1d657108e0703c1d3383b3396ec4ab1. Android Debug signed; not an owner delivery.
+Device: Android 36 x86_64 emulator, not a physical phone.
+Method: enabled photo capture and its separate picture-text switch in the UI; pushed the synthetic invoice fixture to the virtual photo library, corrected the pushed file's old modification time, invoked a media scan and used the app's Scan now control. The first scan before correcting the timestamp did not produce a record. Inspected the on-screen Recap through Android UI hierarchy.
+
+Observed Recap line:
+3:48 AM · Screenshot · text read from a picture: Rs 4,250.00, 12 Mar 2026, 6:30 PM (quoted, may be misread, meaning not checked) · 1 saved-time record (real time unknown)
+
+The record was labelled EVIDENCE and SAVE TIME, and the interface said that the time shown was when the file was saved, not when it was taken. The fixture is synthetic; this is one case, not a scheduler-delivered background scan or a physical-phone test.
