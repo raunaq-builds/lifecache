@@ -113,7 +113,7 @@ These exist only on the build machine used so far, not on GitHub, not for instal
 
 ### 3.6 Other test runs
 - `04fcb54`: Firebase Robo run 1 (matrix id `19aksk6lppo71`): launch OK, 26 screens, no crash. Run 2 (`3vjc72jpbfxwc`): background task registered with Android ("LC-HEADLESS registration ok"). Registration only. No scheduler-delivered run seen.
-- GitHub Actions emulator journeys (earlier builds): upgrade over earlier APK 20/20 (run 46019991019 area, rt75), location journey rt74 passed except exact-coordinate assertion, plus text-read, lifecycle, storage-full journeys. Run URL pattern: `https://github.com/raunaq-builds/lifecache/actions/runs/<id>`; ids kept in `CHECKPOINT.md`. Artifacts expire 2026-12-04.
+- GitHub Actions emulator journeys (earlier builds): upgrade over earlier APK 20/20 (run 46019991019 area, rt75), location journey rt74 passed except exact-coordinate assertion, plus text-read, lifecycle, storage-full journeys. Run ids are listed in CHECKPOINT.md.; ids kept in `CHECKPOINT.md`. Artifacts expire 2026-12-04.
 
 ---
 
@@ -173,8 +173,8 @@ Three "Enumerable under R8" warnings from Expo modules (obfuscated names) are un
 ---
 
 ## 7. References
-- SNH brief: https://snh.hiringspectov.com/tracks/app-dev/ (site root: https://snh.hiringspectov.com/). A separate rules page URL was not found in the project sources, so none is listed here.
-- Earlier EAS-built APK link kept in project notes (version not verified, may not be 1.2.0): https://expo.dev/artifacts/eas/n5_6LFdd_hiL5pc1lHgAQEiJRXX5at4pOgUpz_-5IlE.apk . A direct link for 1.2.0 (`6b2bda1`) was not found in the project sources; it exists as a GitHub Actions build artifact of that source and is not listed here as a link.
+- SNH brief: https://snh.hiringspectov.com/tracks/app-dev/ (site root: https://snh.hiringspectov.com/). Official rules page: https://snh.hiringspectov.com/rules/ (opened and confirmed on 28 Nov 2026, title "Official Rules | SpectoV National Hackathon").
+- Delivered APK link, exactly as the owner received it (resent to him earlier on 28 Nov): https://expo.dev/artifacts/eas/n5_6LFdd_hiL5pc1lHgAQEiJRXX5at4pOgUpz_-5IlE.apk . Which build or source commit it is was previously reported as 1.2.0 / `6b2bda1` but was NOT freshly re-verified against build metadata for this document.
 - Repo: https://github.com/raunaq-builds/lifecache (branches listed in `docs/CODEX_HANDOFF.md`)
 - Firebase matrices: see sections 3.4 and 3.6.
 - Libraries used (versions in `package.json`): Expo SDK 58, React Native 0.88.1, `llama.rn` 0.13.0-rc.12 (on-device language model runtime), `@react-native-ml-kit/text-recognition` 2.0.0 (on-device text reader), `expo-background-task`, `expo-calendar`, `expo-location`, `expo-media-library`. I read their package files locally; I did not copy external documentation into this report, so I give no documentation links I did not open.

@@ -21,7 +21,7 @@ Repo: https://github.com/raunaq-builds/lifecache (private). Default branch: `mai
 | `spike-ocr` | Isolated ML Kit spike. Never merge. Its useful parts are already re-implemented cleanly in `fix-core` (`src/capture/photoText.ts`). |
 | `checkpoint`, `cand-label`, `exp-select`, `exp-parse`, `exp-qwen3` | Earlier candidate and experiment lines. Kept for history. |
 Tags: `interim-candidate-6e731ee`, `cand-label-267f841`, `exp-parse-6a06945`, `exp-select-76ca651`.
-Delivered to the owner: version 1.2.0, source `6b2bda1`, `versionCode` 9. The next installable must use a higher `versionCode`.
+Delivered to the owner: version 1.2.0, source `6b2bda1`, `versionCode` 9 (previously reported, not freshly re-verified). APK link as the owner received it: https://expo.dev/artifacts/eas/n5_6LFdd_hiL5pc1lHgAQEiJRXX5at4pOgUpz_-5IlE.apk The next installable must use a higher `versionCode`.
 
 ## 2. Setup, test, typecheck (verified commands)
 ```bash
@@ -68,7 +68,7 @@ Build routes and their status:
 
 ## 6. Verification evidence so far (be skeptical, reproduce)
 - Unit: 143/143 under stubs, `tsc` clean (fix-core).
-- Device (virtual Android 13 arm, Firebase Test Lab, Spark plan): matrices 9177640162354685033 (isolated ML Kit spike read the fixture in 971 ms), 6025682738733917106 (launch of a prebuilt-library diagnostic build, no crash), 6111341435058761262 (diagnostic build of the latest source: fixture photo saved to the library, scanned, text read, stored, Recap line produced). Console pattern: `https://console.firebase.google.com/project/lifecache-testlab/testlab/histories/bh.39043a18233f491c/matrices/<id>`. Earlier matrix ids (`19aksk6lppo71`, `3vjc72jpbfxwc`) are recorded by id only.
+- Device (virtual Android 13 arm, Firebase Test Lab, Spark plan): matrices 9177640162354685033 (isolated ML Kit spike read the fixture in 971 ms), 6025682738733917106 (launch of a prebuilt-library diagnostic build, no crash), 6111341435058761262 (diagnostic build of the latest source: fixture photo saved to the library, scanned, text read, stored, Recap line produced). Earlier matrix ids (`19aksk6lppo71`, `3vjc72jpbfxwc`) are recorded by id only.
 - NOT verified anywhere on the latest source: upgrade over 1.2.0 keeping data; signing certificate on a device; scheduler-delivered background photo scan; kill and reopen; storage-full; location exact coordinates (the old assertion FAILED); on-device AI load and answer after the prebuilt-library change; calendar import; any developer-run check on a physical phone; a minified release of `fix-core`.
 - The owner tested delivered 1.2.0 (`6b2bda1`) on his own phone: screenshots showed a location fix, semantic search working, generative Recap rejected, Calendar import failing natively. No developer-controlled physical-device acceptance exists. No app-screen screenshot exists for the OCR end-to-end run (log lines only).
 - Firebase Robo cannot run adb/dumpsys or push fixtures. For richer checks write an instrumentation test or run an emulator with enough CPU (the build machine used so far had one CPU and could not run an emulator).
@@ -97,4 +97,4 @@ Build routes and their status:
 5. Reproduce and fix the calendar crash using the mapping.
 6. Verify background photo scan (WorkManager), location capture, kill/reopen, storage-full.
 7. Then the missing capture sources (voice transcription, messages, app activity), keeping consent per source.
-8. Brief: https://snh.hiringspectov.com/tracks/app-dev/ . Read the current brief and rules again before building the submission.
+8. Brief: https://snh.hiringspectov.com/tracks/app-dev/ . Rules: https://snh.hiringspectov.com/rules/ . Read the current brief and rules again before building the submission.
