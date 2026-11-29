@@ -34,6 +34,7 @@ import { reconcilePhotoScan, scanNewPhotos } from './src/capture/photoScan';
 import { scanCalendar } from './src/capture/calendarScan';
 import { reconcileActivityScan, scanAppActivity } from './src/capture/activityScan';
 import { reconcileSmsScan, scanSmsInbox } from './src/capture/messagesScan';
+import { cleanupVoiceTemporaryFiles, transcribeVoice } from './src/capture/voiceTranscription';
 import { setupNotificationControl, handleControlResponse, syncControlNotification } from './src/capture/notificationControl';
 
 type Tab = 'timeline' | 'recap' | 'ask' | 'add' | 'settings';
@@ -62,13 +63,16 @@ export default function App() {
   const [editing, setEditing] = useState<Signal | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [voiceMessage, setVoiceMessage] = useState('');
 
   useEffect(() => {
     setPlaying(false);
+    setVoiceMessage('');
   }, [selected?.id]);
 
   useEffect(() => {
     store.load(demoSignals).then(() => setLoaded(true));
+    void cleanupVoiceTemporaryFiles();
   }, []);
 
   // Background capture bootstrap (native only): restore consent state,
@@ -274,6 +278,24 @@ export default function App() {
                       resizeMode="cover"
                       accessibilityLabel={selected.attachmentName ?? 'attached photo'}
                     />
+                  ) : null}
+                  {selected.type === 'voice' && selected.attachmentUri && selected.attachmentMime?.startsWith('audio/') ? (
+                    <View style={styles.readBox}>
+                      <Text style={styles.readHead}>AI transcription (inferred)</Text>
+                      <Text style={styles.modalNote}>Generated on this device. Words may be wrong; the recording is the evidence.</Text>
+                      {signals.filter((s) => s.source === 'inferred' && s.relatedSignalId === selected.id).map((s) => (
+                        <Text key={s.id} style={styles.readItem}>{s.detail}</Text>
+                      ))}
+                      {voiceMessage ? <Text style={styles.modalNote}>{voiceMessage}</Text> : null}
+                      {!signals.some((s) => s.source === 'inferred' && s.relatedSignalId === selected.id) ? (
+                        <Pressable style={styles.modalBtn} onPress={() => {
+                          setVoiceMessage('Transcribing on this device…');
+                          void transcribeVoice(selected.id).then((result) => setVoiceMessage(result === 'saved' ? 'Transcription saved as an inference.' : result === 'off' ? 'Turn on voice transcription and resume capture in Data.' : result === 'not-ready' ? 'Download the speech model in Data first.' : result === 'not-saved' ? 'The transcription could not be saved safely. Check the storage warning.' : result === 'empty' ? 'No speech was transcribed.' : 'Transcription is unavailable or another voice note is processing.')).catch(() => setVoiceMessage('Transcription failed. The recording is unchanged; check its length and try again.'));
+                        }} accessibilityRole="button" accessibilityLabel="Transcribe voice note">
+                          <Text style={styles.modalBtnText}>Transcribe voice note</Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
                   ) : null}
                   {selected.attachmentUri &&
                   selected.attachmentMime?.startsWith('audio/') ? (

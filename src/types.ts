@@ -31,6 +31,8 @@ export interface Signal {
   attachmentMime?: string;
   /** Result of reading the attached file's text on this phone (pattern matching, not AI). Absent = the file was not examined. */
   contentRead?: import('./engine/textRead').ContentRead;
+  /** Inferred transcription belongs to this evidence record, never to its detail text. */
+  relatedSignalId?: string;
   /** Picture-text read attempts that failed or could not run. Capped so a bad file is not retried forever. */
   textReadTries?: number;
   /** True once a picture-text read finished (with or without figures), so it is not repeated. */

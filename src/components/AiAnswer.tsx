@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
 import { theme } from '../theme';
 import { Card, Badge } from './ui';
@@ -13,21 +13,41 @@ export function AiAnswer({
   run,
   recordHint,
   sampleHint = 0,
+  autoStart = false,
 }: {
   run: () => Promise<GenResult>;
   recordHint: number;
   /** how many of the records are seeded sample data, not the user's own */
   sampleHint?: number;
+  autoStart?: boolean;
 }) {
   const [phase, setPhase] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
   const [result, setResult] = useState<GenResult | null>(null);
   const [error, setError] = useState('');
+  const mounted = useRef(true);
+  const running = useRef(false);
+  const runSeq = useRef(0);
+
+  useEffect(() => {
+    mounted.current = true;
+    const timer = autoStart ? setTimeout(() => { void start(); }, 0) : null;
+    return () => {
+      if (timer) clearTimeout(timer);
+      mounted.current = false;
+      runSeq.current += 1;
+      if (running.current) cancelGeneration();
+    };
+  }, []);
 
   const start = async () => {
+    if (running.current) return;
+    running.current = true;
+    const seq = ++runSeq.current;
     setPhase('loading');
     setError('');
     try {
       const r = await run();
+      if (!mounted.current || seq !== runSeq.current) return;
       if (!r.text) {
         setPhase('error');
         setError('The model returned an empty answer. The rules answer below still applies.');
@@ -36,17 +56,19 @@ export function AiAnswer({
       setResult(r);
       setPhase('done');
     } catch (e) {
-      console.warn('[LC-AI] card caught: ' + String((e as Error)?.message) + ' | ' + String((e as Error)?.stack ?? '').slice(0, 500));
+      if (!mounted.current || seq !== runSeq.current) return;
+      console.warn('[LC-AI] answer unavailable');
       setPhase('error');
       setError(
         e instanceof Error && e.message
           ? (/failed the check/.test(e.message) ? `The AI answer could not be verified. ${e.message}` : `AI could not run: ${e.message}`)
           : 'AI could not run on this device (memory or model error). The rules answer below still applies.',
       );
-    }
+    } finally { running.current = false; }
   };
 
   const cancel = () => {
+    runSeq.current += 1;
     cancelGeneration();
     setPhase('idle');
   };

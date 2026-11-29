@@ -12,6 +12,8 @@ export interface CaptureState {
   consentAsked: boolean;
   consentGiven: boolean;
   pauseAll: boolean;
+  /** Increments on pause transitions, including a pause followed by a resume. */
+  pauseGeneration: number;
   sources: {
     location: boolean;
     photos: boolean;
@@ -40,12 +42,15 @@ export interface CaptureState {
   messagesSince: number;
   lastMessagesScan: number;
   messagesGeneration: number;
+  /** Invalidates in-flight voice inference on pause, consent or switch changes. */
+  voiceGeneration: number;
 }
 
 export const defaultCaptureState = (): CaptureState => ({
   consentAsked: false,
   consentGiven: false,
   pauseAll: false,
+  pauseGeneration: 0,
   sources: { location: false, photos: false, calendar: false, photoText: false, voiceText: false, messages: false, appActivity: false },
   lastPhotoScan: 0,
   lastCalendarScan: 0,
@@ -55,6 +60,7 @@ export const defaultCaptureState = (): CaptureState => ({
   messagesSince: 0,
   lastMessagesScan: 0,
   messagesGeneration: 0,
+  voiceGeneration: 0,
 });
 
 type Listener = (s: CaptureState) => void;
@@ -110,11 +116,11 @@ function update(next: Partial<CaptureState>) {
 }
 
 export const setConsent = (given: boolean) =>
-  update({ consentAsked: true, consentGiven: given, ...(given ? {} : { sources: defaultCaptureState().sources, activityGeneration: state.activityGeneration + 1, messagesGeneration: state.messagesGeneration + 1 }) });
+  update({ consentAsked: true, consentGiven: given, ...(given ? {} : { sources: defaultCaptureState().sources, activityGeneration: state.activityGeneration + 1, messagesGeneration: state.messagesGeneration + 1, voiceGeneration: state.voiceGeneration + 1 }) });
 export const setPauseAll = (v: boolean) => {
   if (v === state.pauseAll) return;
   const now = Date.now();
-  update({ pauseAll: v, activityGeneration: state.activityGeneration + 1, messagesGeneration: state.messagesGeneration + 1,
+  update({ pauseAll: v, pauseGeneration: state.pauseGeneration + 1, activityGeneration: state.activityGeneration + 1, messagesGeneration: state.messagesGeneration + 1, voiceGeneration: state.voiceGeneration + 1,
     ...(!v && state.sources.appActivity ? { appActivitySince: now, lastActivityScan: now } : {}),
     ...(!v && state.sources.messages ? { messagesSince: now, lastMessagesScan: now } : {}) });
 };
@@ -123,6 +129,7 @@ export const setSourceEnabled = (src: keyof CaptureState['sources'], v: boolean)
   const now = Date.now();
   update({
     sources: { ...state.sources, [src]: v },
+    ...(src === 'voiceText' && changed ? { voiceGeneration: state.voiceGeneration + 1 } : {}),
     ...(src === 'photoText' && v && !state.sources.photoText ? { photoTextSince: now } : {}),
     ...(src === 'appActivity' && changed ? {
       activityGeneration: state.activityGeneration + 1,

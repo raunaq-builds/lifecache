@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { latestFixAnswer, asksCurrentLocation } from '../nowIntent';
+import { formatFreshLocation, latestFixAnswer, asksCurrentLocation } from '../nowIntent';
 
 const mk = (id: string, ts: number, x: Record<string, unknown> = {}) => ({
   id, type: 'location' as const, timestamp: ts, title: id, source: 'sensor' as const, confidence: 0.95,
@@ -18,6 +18,7 @@ test('answers from the newest real fix, states its age, never from saved-time or
     mk('new', NOW - 20 * 60000, { lat: 28.61234, lon: 77.20987 }),
     mk('saved', NOW - 1000, { lat: 1, lon: 1, timeBasis: 'saved' }),
     mk('inf', NOW - 1000, { lat: 2, lon: 2, source: 'inferred' }),
+    mk('demo-000', NOW - 100, { lat: 3, lon: 3 }),
   ], NOW)!;
   assert.equal(a.kind, 'fix');
   assert.equal(a.signal!.id, 'new');
@@ -27,5 +28,15 @@ test('answers from the newest real fix, states its age, never from saved-time or
 });
 test('no fix says so; unrelated questions pass through', () => {
   assert.equal(latestFixAnswer('where am i', [], NOW)!.kind, 'none');
+  assert.equal(latestFixAnswer('where am i', [mk('demo-001', NOW, { lat: 1, lon: 1 })], NOW)!.kind, 'none');
   assert.equal(latestFixAnswer('garage visit', [], NOW), null);
+});
+
+test('fresh fix states its age and accuracy and rejects stale or invalid readings', () => {
+  const f = { latitude: 28.61234, longitude: 77.20987, accuracy: 14.2, timestamp: NOW - 10000 };
+  assert.match(formatFreshLocation(f, NOW)!, /28\.61234, 77\.20987.*10 seconds ago.*±14 m/);
+  assert.equal(formatFreshLocation({ ...f, timestamp: NOW - 121000 }, NOW), null);
+  assert.equal(formatFreshLocation({ ...f, latitude: 91 }, NOW), null);
+  assert.equal(formatFreshLocation({ ...f, timestamp: NOW + 6000 }, NOW), null);
+  assert.match(formatFreshLocation({ ...f, accuracy: null }, NOW)!, /Accuracy unavailable/);
 });

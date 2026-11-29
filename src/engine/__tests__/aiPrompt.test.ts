@@ -38,6 +38,9 @@ test('system prompt enforces records-only grounding', () => {
   assert.match(p.system, /ONLY from the records/i);
   assert.match(p.system, /Never invent/);
   assert.match(p.system, /No stored records answer that/);
+  assert.match(p.system, /only the times actually available/i);
+  assert.doesNotMatch(p.system, /at least four different record times/i);
+  assert.match(p.system, /calendar entry is a scheduled plan/i);
 });
 
 test('prompt caps records at MAX_CONTEXT_RECORDS and flags truncation', () => {

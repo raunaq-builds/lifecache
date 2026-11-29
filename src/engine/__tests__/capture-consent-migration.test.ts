@@ -34,11 +34,13 @@ test('new capture sources stay off on existing installations and obey pause and 
   }
   const beforePause = getCaptureState().activityGeneration;
   const messagesBeforePause = getCaptureState().messagesGeneration;
+  const voiceBeforePause = getCaptureState().voiceGeneration;
   setPauseAll(true);
   for (const source of ['voiceText', 'messages', 'appActivity'] as const) assert.equal(isCaptureActive(source), false);
   setPauseAll(false);
   assert.ok(getCaptureState().activityGeneration > beforePause, 'pause/resume invalidates an in-flight activity scan');
   assert.ok(getCaptureState().messagesGeneration > messagesBeforePause, 'pause/resume invalidates an in-flight SMS scan');
+  assert.ok(getCaptureState().voiceGeneration > voiceBeforePause, 'pause/resume invalidates an in-flight transcription');
   assert.ok(getCaptureState().appActivitySince > 0);
   assert.equal(getCaptureState().lastActivityScan, getCaptureState().appActivitySince, 'resume skips the paused interval');
   assert.equal(getCaptureState().lastMessagesScan, getCaptureState().messagesSince, 'resume skips paused SMS');

@@ -22,6 +22,7 @@ import { scanNewPhotos, readPendingPhotoText, importEarlierPhotos, reconcilePhot
 import { scanCalendar } from '../capture/calendarScan';
 import { hasActivityAccess, openActivitySettings, reconcileActivityScan, scanAppActivity } from '../capture/activityScan';
 import { hasSmsAccess, reconcileSmsScan, requestSmsAccess, scanSmsInbox } from '../capture/messagesScan';
+import { deleteVoiceModel, downloadVoiceModel, voiceModelReady } from '../capture/voiceTranscription';
 import { setupNotificationControl, syncControlNotification } from '../capture/notificationControl';
 import * as MediaLibrary from 'expo-media-library/legacy';
 import * as Notifications from 'expo-notifications';
@@ -42,6 +43,9 @@ export function CaptureSection() {
   const lastRunLogged = React.useRef<boolean | null>(null);
   const [scanMsg, setScanMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [voiceReady, setVoiceReady] = useState(false);
+  const [voiceBusy, setVoiceBusy] = useState(false);
+  const [voiceProgress, setVoiceProgress] = useState(0);
   const [bgStatus, setBgStatus] = useState<BackgroundScanStatus | null>(null);
   const [lastFix, setLastFix] = useState<number | null>(null);
 
@@ -85,6 +89,7 @@ export function CaptureSection() {
 
   useEffect(() => {
     if (Platform.OS === 'web') return;
+    void voiceModelReady().then(setVoiceReady).catch(() => setVoiceReady(false));
     const un = subscribeCapture((s) => {
       setState(s);
       refreshPerms();
@@ -475,6 +480,21 @@ export function CaptureSection() {
             ) : null}
             {Platform.OS === 'android' ? (
               <>
+                <View style={styles.divider} />
+                <View style={styles.row}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.name}>Voice-note transcription</Text>
+                    <Text style={styles.meta}>Optional on-device AI transcription for notes up to five minutes. The result is a guess and can be wrong; it is kept separately from the recording. Requires a 78 MB speech model. New notes are processed after saving while enabled; existing notes can be retried from their details. Pausing stops or discards in-flight results.</Text>
+                  </View>
+                  <Switch accessibilityLabel="Voice transcription" accessibilityState={{ checked: state.sources.voiceText }} value={state.sources.voiceText} disabled={busy || state.pauseAll} onValueChange={(v) => setSourceEnabled('voiceText', v)} />
+                </View>
+                <Pressable style={[styles.btn, styles.btnGhost]} disabled={voiceBusy} onPress={() => {
+                  setVoiceBusy(true);
+                  const operation = voiceReady ? deleteVoiceModel() : downloadVoiceModel(setVoiceProgress);
+                  void operation.then(() => voiceModelReady()).then(setVoiceReady).catch(() => setScanMsg('Speech model operation failed. Check storage and connection, then try again.')).finally(() => setVoiceBusy(false));
+                }} accessibilityLabel={voiceReady ? 'Delete speech model' : 'Download speech model'}>
+                  <Text style={[styles.btnText, styles.btnGhostText]}>{voiceBusy ? `Preparing speech model ${Math.round(voiceProgress * 100)}%` : voiceReady ? 'Delete speech model' : 'Download speech model (78 MB)'}</Text>
+                </Pressable>
                 <View style={styles.divider} />
                 <View style={styles.row}>
                   <View style={{ flex: 1 }}>

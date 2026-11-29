@@ -11,6 +11,7 @@ import {
 import { Signal, SignalType, SIGNAL_META } from '../types';
 import { theme, radius } from '../theme';
 import { store } from '../store';
+import { transcribeVoice } from '../capture/voiceTranscription';
 import { Chip, SectionLabel } from '../components/ui';
 import { DAY_MS } from '../engine/tz';
 import { dayStartInZone, deviceZone, partsInZone, zoneOf } from '../engine/tz';
@@ -140,7 +141,11 @@ export function AddScreen({
     if (editing) {
       await store.update(editing.id, patch);
     } else {
-      await store.add({ ...patch, source: 'manual', confidence: 0.95 });
+      const saved = await store.add({ ...patch, source: 'manual', confidence: 0.95 });
+      if (type === 'voice' && attachment?.mime.startsWith('audio/')) {
+        // Consent and model checks happen inside; a failure leaves the recording intact.
+        void transcribeVoice(saved.id).catch(() => {});
+      }
     }
     onDone();
   };

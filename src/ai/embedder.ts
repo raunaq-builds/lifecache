@@ -64,8 +64,8 @@ async function ensure(): Promise<boolean> {
       const { initLlama } = await import('llama.rn');
       ctx = await initLlama({ model: embedPath(), embedding: true, pooling_type: 'mean', n_ctx: 512, n_batch: 512, use_mlock: false });
       return true;
-    } catch (e) {
-      console.warn('[LC-EMB] init failed: ' + String((e as Error)?.message));
+    } catch {
+      console.warn('[LC-EMB] init failed');
       ctx = null;
       return false;
     }
@@ -110,8 +110,8 @@ export async function embedQuestionAndRecords(question: string, records: Signal[
     const ms = Date.now() - t0;
     console.warn(`[LC-EMB] ok records=${records.length} fresh=${fresh} ms=${ms}`);
     return { ok: true, qVec, vecs, ms, newlyEmbedded: fresh };
-  } catch (e) {
-    console.warn('[LC-EMB] FAIL ' + String((e as Error)?.message));
+  } catch {
+    console.warn('[LC-EMB] embedding failed');
     return { ok: false };
   }
 }

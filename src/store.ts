@@ -49,6 +49,7 @@ export const newSignalId = () =>
 
 export interface NewSignal {
   type: SignalType;
+  relatedSignalId?: string;
   timestamp: number;
   title: string;
   detail?: string;
@@ -229,8 +230,16 @@ class Store {
   }
 
   async update(id: string, patch: Partial<Signal>) {
+    const existing = this.signals.find((s) => s.id === id);
+    if (existing && ((Object.prototype.hasOwnProperty.call(patch, 'attachmentUri') && patch.attachmentUri !== existing.attachmentUri) ||
+      (patch.type !== undefined && patch.type !== existing.type))) {
+      this.signals = this.signals.filter((s) => !(s.source === 'inferred' && s.relatedSignalId === id));
+    }
     this.signals = this.signals.map((s) =>
-      s.id === id ? { ...s, ...patch, id: s.id, updatedAt: Date.now() } : s,
+      s.id === id ? { ...s, ...patch, id: s.id, updatedAt: Date.now() } :
+        s.source === 'inferred' && s.relatedSignalId === id && (patch.timestamp !== undefined || patch.tz !== undefined)
+          ? { ...s, ...(patch.timestamp !== undefined ? { timestamp: patch.timestamp } : {}), ...(patch.tz !== undefined ? { tz: patch.tz } : {}), updatedAt: Date.now() }
+          : s,
     );
     this.emit();
     await this.persist();
@@ -238,7 +247,7 @@ class Store {
 
   async remove(id: string) {
     const doomed = this.signals.find((s) => s.id === id);
-    this.signals = this.signals.filter((s) => s.id !== id);
+    this.signals = this.signals.filter((s) => s.id !== id && !(s.source === 'inferred' && s.relatedSignalId === id));
     if (doomed?.externalId) {
       this.tombstones.add(doomed.externalId);
       await this.persistTombstones();

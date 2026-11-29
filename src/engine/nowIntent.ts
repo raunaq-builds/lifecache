@@ -1,9 +1,10 @@
 import { Signal } from '../types';
 import { fmtDateLabelZ, fmtTimeZ, zoneOf } from './tz';
+import { isSampleSignal } from '../data/demoSeed';
 
 /**
- * "Where am I now" style questions. The app does not read live GPS at question time:
- * it answers from the newest RECORDED fix and says how old that fix is. Nothing is geocoded.
+ * Default "where am I now" answer uses the newest RECORDED fix and its age.
+ * A separate explicit foreground action may request a fresh fix; nothing is geocoded.
  */
 const NOW_LOC_RE =
   /\b(where\s+am\s+i|where\s+i\s+am|(my|the)\s+(current|present|latest|last(\s+known)?)\s+(location|position|fix)|(current|present|latest|last(\s+known)?)\s+(location|position|fix)|location\s+(right\s+)?now|mera\s+(current\s+|abhi\s+ka\s+)?location|abhi\s+kahan|kahan\s+hu(n)?(\s+main)?(\s+abhi)?)\b/i;
@@ -16,11 +17,19 @@ export interface NowAnswer {
   ageMinutes?: number;
 }
 
+/** A foreground, on-demand fix is separate from the saved-fix answer. */
+export function formatFreshLocation(fix: { latitude: number; longitude: number; accuracy: number | null; timestamp: number }, now: number): string | null {
+  if (![fix.latitude, fix.longitude, fix.timestamp].every(Number.isFinite) || Math.abs(fix.latitude) > 90 || Math.abs(fix.longitude) > 180 || fix.timestamp > now + 5000 || now - fix.timestamp > 120000) return null;
+  const age = Math.max(0, Math.round((now - fix.timestamp) / 1000));
+  const accuracy = fix.accuracy != null && Number.isFinite(fix.accuracy) && fix.accuracy >= 0 ? ` Estimated accuracy: ±${Math.round(fix.accuracy)} m.` : ' Accuracy unavailable.';
+  return `Fresh device fix: ${fix.latitude.toFixed(5)}, ${fix.longitude.toFixed(5)}. Measured ${age < 2 ? 'just now' : `${age} seconds ago`}.${accuracy} This is a measurement, not a named address.`;
+}
+
 export function asksCurrentLocation(q: string): boolean {
   return NOW_LOC_RE.test(q);
 }
 
-const hasFix = (s: Signal) => s.lat != null && s.lon != null && s.source !== 'inferred' && s.timeBasis !== 'saved';
+const hasFix = (s: Signal) => s.lat != null && s.lon != null && s.source !== 'inferred' && s.timeBasis !== 'saved' && !isSampleSignal(s);
 
 function ageText(min: number): string {
   if (min < 1) return 'under a minute ago';

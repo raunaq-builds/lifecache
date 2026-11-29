@@ -41,6 +41,7 @@ export function RecapScreen({
   }, []);
   const dayLabel = fmtDateLabelZ(day.anchor, now, day.tz);
   const evidence = recap.signals.filter((s) => s.source !== 'inferred');
+  const timedEvidence = evidence.filter((s) => s.timeBasis !== 'saved');
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
@@ -70,12 +71,15 @@ export function RecapScreen({
           SAMPLE DATA: {evidence.filter(isSampleSignal).length} of {evidence.length} evidence records this day are the built-in sample journey, not your own captures.
         </Text>
       ) : null}
-      {aiReady && evidence.length > 0 ? (
+      {aiReady && evidence.length !== timedEvidence.length ? (
+        <Text style={{ color: theme.textDim, fontSize: 12, marginBottom: 8 }}>AI summary excludes files whose actual capture time is unknown; they remain visible below.</Text>
+      ) : null}
+      {aiReady && timedEvidence.length > 0 ? (
         <AiAnswer
           key={`${day.tz}-${day.anchor}`}
-          run={() => generateRecap(dayLabel, evidence, Date.now())}
-          recordHint={evidence.length}
-          sampleHint={evidence.filter(isSampleSignal).length}
+          run={() => generateRecap(dayLabel, timedEvidence, Date.now())}
+          recordHint={timedEvidence.length}
+          sampleHint={timedEvidence.filter(isSampleSignal).length}
         />
       ) : null}
 
