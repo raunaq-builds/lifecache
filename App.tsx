@@ -10,6 +10,7 @@ import {
   StatusBar,
   Image,
   ScrollView,
+  AppState,
 } from 'react-native';
 import { playAttachment, openAttachment } from './src/attachments';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -31,7 +32,8 @@ import { loadCaptureState, setPauseAll } from './src/capture/captureState';
 import { reconcileLocationCapture } from './src/capture/locationCapture';
 import { reconcilePhotoScan, scanNewPhotos } from './src/capture/photoScan';
 import { scanCalendar } from './src/capture/calendarScan';
-import { setupNotificationControl, handleControlResponse } from './src/capture/notificationControl';
+import { reconcileActivityScan, scanAppActivity } from './src/capture/activityScan';
+import { setupNotificationControl, handleControlResponse, syncControlNotification } from './src/capture/notificationControl';
 
 type Tab = 'timeline' | 'recap' | 'ask' | 'add' | 'settings';
 
@@ -74,6 +76,7 @@ export default function App() {
   useEffect(() => {
     if (Platform.OS === 'web') return;
     let sub: Notifications.Subscription | undefined;
+    let foregroundSub: { remove(): void } | undefined;
     (async () => {
       await loadCaptureState();
       await setupNotificationControl();
@@ -91,18 +94,30 @@ export default function App() {
         } catch (e) {
           console.warn(`[LC-NOTIF] applyPause(${v}) photo reconcile threw: ${String((e as Error)?.message)}`);
         }
+        await reconcileActivityScan().catch(() => {});
       };
       sub = Notifications.addNotificationResponseReceivedListener((res) => {
         handleControlResponse(res, applyPause).then((action) => {
           if (action === 'open') setTab('settings');
         });
       });
+      foregroundSub = AppState.addEventListener('change', (next) => {
+        if (next !== 'active') return;
+        void (async () => {
+          await reconcileActivityScan();
+          await scanAppActivity();
+          await syncControlNotification();
+        })().catch(() => {});
+      });
       await reconcileLocationCapture();
       await reconcilePhotoScan();
+      await reconcileActivityScan().catch(() => {});
+      await syncControlNotification();
       await scanNewPhotos(); // no-op unless the user turned photo scan on
       await scanCalendar().catch(() => null); // no-op unless the user turned calendar on
+      await scanAppActivity().catch(() => null); // no-op unless explicitly enabled
     })();
-    return () => sub?.remove();
+    return () => { sub?.remove(); foregroundSub?.remove(); };
   }, []);
 
   const signals = store.all;

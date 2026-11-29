@@ -73,7 +73,11 @@ export async function syncControlNotification(): Promise<void> {
   const s = getCaptureState();
   const locActive = isCaptureActive('location') && (resuming || (await actuallyRunning()));
   const photosActive = isCaptureActive('photos');
-  if (!s.consentGiven || (!locActive && !photosActive && !s.pauseAll)) {
+  let activityRegistered = false;
+  if (isCaptureActive('appActivity')) {
+    try { activityRegistered = await (await import('./activityScan')).isActivityScanRegistered(); } catch { /* no native module or registration */ }
+  }
+  if (!s.consentGiven || (!locActive && !photosActive && !activityRegistered && !s.pauseAll)) {
     await Notifications.dismissNotificationAsync(CONTROL_NOTIF_ID).catch(() => {});
     return;
   }
@@ -84,6 +88,7 @@ export async function syncControlNotification(): Promise<void> {
     : [
         locActive ? (hasSavedFix() ? 'Location on' : resuming ? 'Resuming, waiting for first location fix' : 'Location started, no fix saved yet') : 'Location off',
         photosActive ? 'Photo scan on' : null,
+        activityRegistered ? 'App activity scan registered' : null,
       ]
         .filter(Boolean)
         .join(' · ');

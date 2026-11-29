@@ -31,6 +31,11 @@ export interface CaptureState {
   lastCalendarScan: number;
   /** Consecutive scans that returned zero events while calendar records exist (deletion needs two). */
   calendarEmptyStreak?: number;
+  /** Activity collection never reaches before the most recent opt-in or resume. */
+  appActivitySince: number;
+  lastActivityScan: number;
+  /** Changes on consent, activity-toggle and pause transitions to invalidate in-flight reads. */
+  activityGeneration: number;
 }
 
 export const defaultCaptureState = (): CaptureState => ({
@@ -40,16 +45,21 @@ export const defaultCaptureState = (): CaptureState => ({
   sources: { location: false, photos: false, calendar: false, photoText: false, voiceText: false, messages: false, appActivity: false },
   lastPhotoScan: 0,
   lastCalendarScan: 0,
+  appActivitySince: 0,
+  lastActivityScan: 0,
+  activityGeneration: 0,
 });
 
 type Listener = (s: CaptureState) => void;
 
 let state: CaptureState = defaultCaptureState();
 let loaded = false;
+let persistQueue: Promise<void> = Promise.resolve();
 const listeners = new Set<Listener>();
 
 export async function loadCaptureState(): Promise<CaptureState> {
   try {
+    await persistQueue;
     const raw = await AsyncStorage.getItem(KEY);
     if (raw) {
       const saved = JSON.parse(raw) as Partial<CaptureState>;
@@ -63,9 +73,15 @@ export async function loadCaptureState(): Promise<CaptureState> {
   return state;
 }
 
-async function persist() {
-  await AsyncStorage.setItem(KEY, JSON.stringify(state)).catch(() => {});
+function persist() {
+  const snapshot = JSON.stringify(state);
+  // Preserve the order of rapid on/off and pause/resume transitions even if
+  // storage completes writes out of order. A failed write must not block later ones.
+  persistQueue = persistQueue.then(() => AsyncStorage.setItem(KEY, snapshot)).catch(() => {});
 }
+
+/** Wait for queued consent changes; useful to reconcile after rapid transitions. */
+export const flushCaptureState = (): Promise<void> => persistQueue;
 
 export function getCaptureState(): CaptureState {
   return state;
@@ -87,16 +103,32 @@ function update(next: Partial<CaptureState>) {
 }
 
 export const setConsent = (given: boolean) =>
-  update({ consentAsked: true, consentGiven: given, ...(given ? {} : { sources: defaultCaptureState().sources }) });
-export const setPauseAll = (v: boolean) => update({ pauseAll: v });
-export const setSourceEnabled = (src: keyof CaptureState['sources'], v: boolean) =>
+  update({ consentAsked: true, consentGiven: given, ...(given ? {} : { sources: defaultCaptureState().sources, activityGeneration: state.activityGeneration + 1 }) });
+export const setPauseAll = (v: boolean) => {
+  if (v === state.pauseAll) return;
+  const now = Date.now();
+  update({ pauseAll: v, activityGeneration: state.activityGeneration + 1,
+    ...(!v && state.sources.appActivity ? { appActivitySince: now, lastActivityScan: now } : {}) });
+};
+export const setSourceEnabled = (src: keyof CaptureState['sources'], v: boolean) => {
+  const changed = state.sources[src] !== v;
+  const now = Date.now();
   update({
     sources: { ...state.sources, [src]: v },
-    ...(src === 'photoText' && v && !state.sources.photoText ? { photoTextSince: Date.now() } : {}),
+    ...(src === 'photoText' && v && !state.sources.photoText ? { photoTextSince: now } : {}),
+    ...(src === 'appActivity' && changed ? {
+      activityGeneration: state.activityGeneration + 1,
+      ...(v ? { appActivitySince: now, lastActivityScan: now } : {}),
+    } : {}),
   });
+};
 export const setLastPhotoScan = (ts: number) => update({ lastPhotoScan: ts });
 export const setCalendarEmptyStreak = (n: number) => update({ calendarEmptyStreak: n });
 export const setLastCalendarScan = (ts: number) => update({ lastCalendarScan: ts });
+export const setLastActivityScan = (ts: number) => update({ lastActivityScan: ts });
+export const initializeActivityWatermark = (ts: number) => update({
+  appActivitySince: ts, lastActivityScan: ts, activityGeneration: state.activityGeneration + 1,
+});
 
 /** Effective enablement: consent AND toggle AND not paused. */
 export function isCaptureActive(src: keyof CaptureState['sources']): boolean {

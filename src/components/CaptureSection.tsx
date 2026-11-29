@@ -20,6 +20,7 @@ import {
 import { isGivenUpTextRead, retryPatch } from '../capture/photoText';
 import { scanNewPhotos, readPendingPhotoText, importEarlierPhotos, reconcilePhotoScan, getBackgroundScanStatus, BackgroundScanStatus } from '../capture/photoScan';
 import { scanCalendar } from '../capture/calendarScan';
+import { hasActivityAccess, openActivitySettings, reconcileActivityScan, scanAppActivity } from '../capture/activityScan';
 import { setupNotificationControl, syncControlNotification } from '../capture/notificationControl';
 import * as MediaLibrary from 'expo-media-library/legacy';
 import * as Notifications from 'expo-notifications';
@@ -34,6 +35,7 @@ export function CaptureSection() {
   const [locPerm, setLocPerm] = useState(false);
   const [photoPerm, setPhotoPerm] = useState(false);
   const [calPerm, setCalPerm] = useState(false);
+  const [activityPerm, setActivityPerm] = useState(false);
   const [locRunning, setLocRunning] = useState(false);
   const lastRunLogged = React.useRef<boolean | null>(null);
   const [scanMsg, setScanMsg] = useState('');
@@ -75,6 +77,7 @@ export function CaptureSection() {
       cp = null; // calendar module not in this build
     }
     setCalPerm(!!cp?.granted);
+    setActivityPerm(await hasActivityAccess().catch(() => false));
   };
 
   useEffect(() => {
@@ -97,6 +100,7 @@ export function CaptureSection() {
     setPauseAll(v);
     await reconcileLocationCapture();
     await reconcilePhotoScan();
+    await reconcileActivityScan().catch(() => {});
     await syncControlNotification();
   };
 
@@ -159,6 +163,34 @@ export function CaptureSection() {
       setSourceEnabled('calendar', false);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const toggleActivity = async (v: boolean) => {
+    setBusy(true);
+    try {
+      if (v && !(await hasActivityAccess())) {
+        setScanMsg('Grant Usage Access in Android settings, then return and turn App activity on.');
+        await openActivitySettings();
+        return;
+      }
+      setSourceEnabled('appActivity', v);
+      await reconcileActivityScan();
+      await syncControlNotification();
+      if (v) {
+        const result = await scanAppActivity();
+        setScanMsg(result.scanned ? 'App activity capture starts from now.' : 'App activity is enabled; a scan could not run yet.');
+      }
+    } catch {
+      if (v) {
+        setSourceEnabled('appActivity', false);
+        await reconcileActivityScan().catch(() => {});
+      }
+      await syncControlNotification();
+      setScanMsg('App activity capture could not be started. Check Usage Access and try again.');
+    } finally {
+      setBusy(false);
+      void refreshPerms();
     }
   };
 
@@ -409,6 +441,33 @@ export function CaptureSection() {
               <Text style={styles.meta}>
                 Last calendar scan: {new Date(state.lastCalendarScan).toLocaleString('en-IN')}
               </Text>
+            ) : null}
+            {Platform.OS === 'android' ? (
+              <>
+                <View style={styles.divider} />
+                <View style={styles.row}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.name}>App activity</Text>
+                    <Text style={styles.meta}>
+                      Records when Android reports an app moving to the foreground, starting when you enable this switch. It stores the app package and time, not what you did inside the app. Requires Usage Access. Scans on app open and in the background when Android allows; Android only retains events for a few days. Pausing skips the paused period.
+                    </Text>
+                  </View>
+                  <Switch
+                    accessibilityLabel="App activity capture"
+                    accessibilityState={{ checked: state.sources.appActivity }}
+                    value={state.sources.appActivity}
+                    disabled={busy || state.pauseAll}
+                    onValueChange={toggleActivity}
+                  />
+                </View>
+                {!activityPerm ? <Text style={styles.warn}>Usage Access is not granted; app activity cannot be read.</Text> : null}
+                <Pressable style={[styles.btn, styles.btnGhost]} onPress={() => { void openActivitySettings().catch(() => setScanMsg('Usage Access settings are unavailable.')); }} disabled={busy} accessibilityLabel="Open Usage Access settings">
+                  <Text style={[styles.btnText, styles.btnGhostText]}>Open Usage Access settings</Text>
+                </Pressable>
+                {state.sources.appActivity && !state.pauseAll ? (
+                  <Text style={styles.meta}>Background scans are best-effort and may be delayed or stopped by Android.</Text>
+                ) : null}
+              </>
             ) : null}
             {scanMsg ? <Text style={styles.msg}>{scanMsg}</Text> : null}
 
