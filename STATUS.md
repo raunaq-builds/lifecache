@@ -38,7 +38,9 @@ Updated 29 Nov 2026. Working branch: `fix-core` (baseline `6d5efd5`).
 
 ## Next action
 
-Finish and preserve the running versionCode 10 diagnostic APK, then test the audio picker with the synthetic AAC fixture, silence filtering and the new fresh-location option on the isolated emulator. Retry a real language-model answer in a suitable environment; reproduce the calendar issue with R8 mapping. Consider remaining message types, complete checks and build the signed release. The earlier photo diagnostic uses source from `b3a4266`; the prior combined diagnostic uses `f4ad08e`. Neither is a release artifact. `L:\lcw` points to the earlier isolated build copy, and stub test scripts left temporary copies under `%TEMP%`.
+The versionCode 10 unminified x86_64 diagnostic build from commit `7b5e1b6` completed and is preserved at `C:\lcdiag\version10-diagnostic.apk`, SHA-256 `0aab28913f83f777b0535e296e5d7214f2b3a7135337b16c622ba66993952c52`. It is debug-signed and is not an owner deliverable. Test its audio picker with the synthetic AAC fixture, silence filtering and fresh-location option on the isolated emulator. Retry a real language-model answer in a suitable environment; reproduce the calendar issue with R8 mapping. Consider remaining message types, complete checks and build the signed release. The earlier photo diagnostic uses source from `b3a4266`; the prior combined diagnostic uses `f4ad08e`. Neither is a release artifact. `L:\lcw` points to the earlier isolated build copy, and stub test scripts left temporary copies under `%TEMP%`.
+
+The latest `npx expo-doctor` passed 19 of 20 checks. Its React Native Directory metadata check flagged `@react-native-ml-kit/text-recognition` as untested on the New Architecture and the three local native modules as having no directory metadata; this is not evidence of a runtime failure or a pass for those modules.
 
 ## Blockers and unchecked work
 
