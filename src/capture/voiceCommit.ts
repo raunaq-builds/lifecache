@@ -1,3 +1,8 @@
+/** Whisper may emit internal silence tokens rather than an empty result. */
+export function cleanVoiceTranscript(text: string): string {
+  return text.replace(/\[BLANK_AUDIO\]/gi, '').replace(/<\|(?:nospeech|startoftranscript|endoftext)\|>/gi, '').trim();
+}
+
 /** Finish a voice inference only while its consent and source still exist. */
 export async function commitVoiceInference<T>(options: {
   active(): boolean;

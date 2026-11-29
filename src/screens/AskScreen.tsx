@@ -14,7 +14,7 @@ import { answerQuery, QueryAnswer } from '../engine/query';
 import { Card, Chip, SectionLabel, Badge } from '../components/ui';
 import { isSampleSignal } from '../data/demoSeed';
 import { SignalRow } from '../components/SignalRow';
-import { wantsWholeDay } from '../engine/aiPrompt';
+import { asksForAggregate, wantsWholeDay } from '../engine/aiPrompt';
 import { AiAnswer } from '../components/AiAnswer';
 import { isModelReady, generateAskAnswer } from '../ai/aiEngine';
 import { embedReady, embedQuestionAndRecords } from '../ai/embedder';
@@ -59,6 +59,7 @@ export function AskScreen({
   const [partial, setPartial] = useState(false);
   const [sem, setSem] = useState<{ phase: 'off' | 'running' | 'done' | 'failed'; res?: SemanticResult; ms?: number }>({ phase: 'off' });
   const [batchMsg, setBatchMsg] = useState('');
+  const [askVersion, setAskVersion] = useState(0);
   const askSeq = useRef(0);
 
   const semHides = sem.phase === 'running' || (sem.phase === 'done' && !!sem.res && sem.res.mode !== 'day');
@@ -72,6 +73,7 @@ export function AskScreen({
       return;
     }
     const seq = ++askSeq.current;
+    setAskVersion(seq);
     setLiveLocation('');
     const na = latestFixAnswer(q, signals, Date.now());
     setNowAns(na);
@@ -100,7 +102,7 @@ export function AskScreen({
         // Use the existing guarded semantic result, without removing intent
         // words or treating a suggested match as confirmed evidence.
         if (ranked.mode === 'ranked') {
-          if (ranked.shown.length && aiReady && !a.unsupported.length && !wantsWholeDay(q) &&
+          if (ranked.shown.length && aiReady && !a.unsupported.length && !wantsWholeDay(q) && !asksForAggregate(q) &&
               ranked.shown.every((s) => s.source !== 'inferred' && s.timeBasis !== 'saved')) {
             setAiRecords(ranked.shown);
             setAiRun(() => () => generateAskAnswer(q, ranked.shown, Date.now()));
@@ -127,7 +129,7 @@ export function AskScreen({
     // capture time into a claimed fact. Those records remain visible below.
     const unsafeForTimedProse = a.matched.some((s) => s.source === 'inferred' || s.timeBasis === 'saved');
     setAiRecords(a.matched);
-    setAiRun(() => (aiReady && a.matched.length > 0 && !unk && !whole && !a.partial && !unsafeForTimedProse ? () => generateAskAnswer(q, a.matched, Date.now()) : null));
+    setAiRun(() => (aiReady && a.matched.length > 0 && !unk && !whole && !a.partial && !unsafeForTimedProse && !asksForAggregate(q) ? () => generateAskAnswer(q, a.matched, Date.now()) : null));
   };
 
   const readCurrentLocation = async () => {
@@ -142,7 +144,7 @@ export function AskScreen({
       if (seq !== askSeq.current) return;
       if (getCaptureState().pauseAll || getCaptureState().pauseGeneration !== generation) { setLiveLocation('Capture was paused; no fresh location was requested.'); return; }
       const fix = await Promise.race([
-        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High, mayShowUserSettingsDialog: false }),
         new Promise<null>((resolve) => setTimeout(() => resolve(null), 20000)),
       ]);
       if (seq !== askSeq.current) return;
@@ -164,8 +166,7 @@ export function AskScreen({
     const m = window.location.hash.match(/[?&]q=([^&]+)/);
     if (m) {
       const q = decodeURIComponent(m[1]);
-      setText(q);
-      ask(q);
+      void Promise.resolve().then(() => { setText(q); ask(q); });
     }
   }, [signals, aiReady]);
 
@@ -220,6 +221,7 @@ export function AskScreen({
       {answer ? (
         <View>
           <SectionLabel>{asked}</SectionLabel>
+          {asksForAggregate(asked) ? <Text style={styles.emptyText}>Amounts and distances are shown as individual records; overlapping or cumulative figures are not added together.</Text> : null}
           {sem.phase !== 'running' && !(sem.phase === 'done' && sem.res?.mode === 'abstain') && (sem.phase === 'done' && sem.res && sem.res.mode === 'ranked' ? sem.res.shown : answer.matched).some(isSampleSignal) ? (
             <Text style={{ color: theme.inferred, fontSize: 12, marginBottom: 8 }}>
               SAMPLE DATA: the records shown are the built-in sample journey, not your own captures.
@@ -230,7 +232,7 @@ export function AskScreen({
           ) : null}
           {!semHides && aiReady && answer.matched.length > 0 && unknownWord ? (
             <Text style={{ color: theme.textDim, fontSize: 12, marginBottom: 8 }}>
-              AI not run: no record mentions "{unknownWord}", so the records below only partly match and cannot answer the whole question.
+              {`AI not run: no record mentions "${unknownWord}", so the records below only partly match and cannot answer the whole question.`}
             </Text>
           ) : null}
           {!semHides && aiReady && answer.matched.length > 0 && rulesOnly ? (
@@ -272,7 +274,7 @@ export function AskScreen({
               )}
             </Card>
           ) : null}
-          {aiRun && (!semHides || (sem.phase === 'done' && sem.res?.mode === 'ranked')) ? <AiAnswer key={`${asked}-${aiRecords.map((s) => s.id).join(',')}-${askSeq.current}`} autoStart run={aiRun} recordHint={aiRecords.length} sampleHint={aiRecords.filter(isSampleSignal).length} /> : null}
+          {aiRun && (!semHides || (sem.phase === 'done' && sem.res?.mode === 'ranked')) ? <AiAnswer key={`${asked}-${aiRecords.map((s) => s.id).join(',')}-${askVersion}`} autoStart run={aiRun} recordHint={aiRecords.length} sampleHint={aiRecords.filter(isSampleSignal).length} /> : null}
           {semHides ? null : (<>
           <View style={styles.answerHead}>
             <Text style={styles.answerDate}>{answer.dateLabel}</Text>
@@ -315,8 +317,7 @@ export function AskScreen({
         <View style={styles.hint}>
           <Text style={styles.hintIcon}>✦</Text>
           <Text style={styles.hintText}>
-            Try "what happened last friday", "where was I on 20 nov", or a word
-            like "garage".
+            {'Try "what happened last friday", "where was I on 20 nov", or a word like "garage".'}
           </Text>
         </View>
       )}

@@ -34,7 +34,10 @@ export async function setupNotificationControl(): Promise<void> {
   if (Platform.OS === 'web') return;
   await Notifications.setNotificationChannelAsync(CONTROL_CHANNEL, {
     name: 'Capture controls',
+    // Expo exposes these Android enum values through its generated module.
+    // eslint-disable-next-line import/namespace
     importance: Notifications.AndroidImportance.LOW, // no sound/vibration
+    // eslint-disable-next-line import/namespace
     lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
   }).catch(() => {});
   await Notifications.setNotificationCategoryAsync(CONTROL_CATEGORY, [

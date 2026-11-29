@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { commitVoiceInference } from '../../capture/voiceCommit';
+import { cleanVoiceTranscript, commitVoiceInference } from '../../capture/voiceCommit';
+
+test('silence markers never become a voice transcript', () => {
+  assert.equal(cleanVoiceTranscript('[BLANK_AUDIO] [BLANK_AUDIO]'), '');
+  assert.equal(cleanVoiceTranscript('<|nospeech|>  Hello there. <|endoftext|>'), 'Hello there.');
+  assert.equal(cleanVoiceTranscript('Please keep this sentence.'), 'Please keep this sentence.');
+});
 
 test('voice inference is discarded if consent changes during the storage write', async () => {
   let active = true;

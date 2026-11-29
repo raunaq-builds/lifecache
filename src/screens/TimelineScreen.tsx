@@ -12,6 +12,7 @@ import { Card } from '../components/ui';
 import { FadeIn } from '../components/motion';
 import { SignalRow } from '../components/SignalRow';
 import { DEMO_NOTE } from '../data/demoSeed';
+import { useNow } from '../hooks/useNow';
 
 interface DayView {
   day: number;
@@ -31,7 +32,7 @@ export function TimelineScreen({
   onSelectSignal: (s: Signal) => void;
   isDemo: boolean;
 }) {
-  const now = Date.now();
+  const now = useNow();
   const [issuesOpen, setIssuesOpen] = useState(false);
   const [showIntro, setShowIntro] = useState(false);
   useEffect(() => {

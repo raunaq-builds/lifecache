@@ -8,11 +8,11 @@ import {
   Pressable,
   Alert,
 } from 'react-native';
-import { Signal, SignalType, SIGNAL_META } from '../types';
+import { Signal } from '../types';
 import { theme } from '../theme';
-import { store, NewSignal } from '../store';
+import { store } from '../store';
 import { demoSignals } from '../data/demoSeed';
-import { Card, SectionLabel, Badge } from '../components/ui';
+import { Card, SectionLabel } from '../components/ui';
 import { daysWithSignals } from '../engine/recap';
 import { parseImport, IMPORT_MAX_RECORDS } from '../engine/importer';
 import { AiSection } from '../components/AiSection';
@@ -191,18 +191,19 @@ export function SettingsScreen({
           engine and say so. AI answers can be wrong; they are generated only
           from the records shown to the model.{'\n'}
           • Background capture is opt-in and off until you consent and turn on
-          a source (location, new photos). It runs on the OS schedule, uses GPS
+          a source (location, photos, calendar, received SMS, or app activity).
+          Background scans run on the OS schedule. Location uses GPS
           (more battery than low-power location), can be
           stopped by battery savers, and shows a persistent notification with
           Pause / Resume / Open. Pause-all stops it. There is no continuous
           microphone or camera capture; the mic is used only when you tap
           record.{'\n'}
-          • Attaching a photo or document stores the file; LifeCache does not
-          read its contents (no OCR, no transcription). Photo capture reads
-          only metadata (name, time, GPS if present).{'\n'}
+          • Attaching a photo or document stores the file. Supported text files
+          can be read for quoted figures. New photo text is read only when its
+          separate switch is on. Voice transcription is a separate on-device
+          opt-in; its output is an AI inference and may be wrong.{'\n'}
           • Everything is stored on this device only. No account, no cloud, no
-          tracking.{'\n'}• Prototype built ahead of the SNH'26 build window
-          (Dec 1–6) for exploration, not as a contest submission.
+          tracking.
         </Text>
       </Card>
       <View style={{ height: 40 }} />

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Platform } from 'react-native';
 import { Signal } from '../types';
+import { useNow } from '../hooks/useNow';
 import { theme } from '../theme';
 import { buildDayRecap, daysWithSignals, DayRef } from '../engine/recap';
 import { dayStartInZone, deviceZone, fmtDateLabelZ, zoneShort } from '../engine/tz';
@@ -22,7 +23,7 @@ export function RecapScreen({
   signals: Signal[];
   onSelectSignal: (s: Signal) => void;
 }) {
-  const now = Date.now();
+  const now = useNow();
   const days = useMemo(() => {
     const list = daysWithSignals(signals);
     const todayAnchor = dayStartInZone(now, deviceZone());
@@ -77,7 +78,7 @@ export function RecapScreen({
       {aiReady && timedEvidence.length > 0 ? (
         <AiAnswer
           key={`${day.tz}-${day.anchor}`}
-          run={() => generateRecap(dayLabel, timedEvidence, Date.now())}
+          run={() => generateRecap(dayLabel, timedEvidence, now)}
           recordHint={timedEvidence.length}
           sampleHint={timedEvidence.filter(isSampleSignal).length}
         />
@@ -129,7 +130,7 @@ export function RecapScreen({
       <Text style={styles.honesty}>
         The timeline below is rule-based: deterministic logic over your stored
         records. The AI card (when the model is downloaded) summarizes only
-        this day's evidence records on-device. No cloud.
+        this day&apos;s evidence records on-device. No cloud.
       </Text>
       <View style={{ height: 40 }} />
     </ScrollView>

@@ -1,5 +1,4 @@
-import { Signal } from '../types';
-import { SIGNAL_META } from '../types';
+import { Signal, SIGNAL_META } from '../types';
 import { deviceZone, fmtTimeZ, zoneOf } from './tz';
 
 /**
@@ -11,6 +10,11 @@ import { deviceZone, fmtTimeZ, zoneOf } from './tz';
 
 export const MAX_CONTEXT_RECORDS = 24;
 export const MAX_DETAIL_CHARS = 140;
+
+/** Do not ask the model to calculate totals from potentially overlapping records. */
+export function asksForAggregate(q: string): boolean {
+  return /\b(total|sum|summed|add up|combined|altogether|in all|how far|distance|how much (?:did i |have i |i )?(?:spend|spent|pay|paid))\b/i.test(q);
+}
 
 export function formatRecordLine(s: Signal, now: number): string {
   const zone = zoneOf(s) ?? deviceZone();
@@ -48,6 +52,7 @@ const ASK_SYSTEM = [
   'Rules:',
   '1. Answer the question directly in one to three clear sentences using only the relevant records. Every sentence must include at least one record time exactly as written, alongside what that record says. Use only the times actually available; do not invent extra events or times.',
   '2. Use only places, names, numbers and times that appear in the records. Never invent or rename anything.',
+  'Never add amounts or distances together; records may overlap or be cumulative.',
   'A calendar entry is a scheduled plan, not proof that the event happened.',
   '3. If the records do not answer the question, reply exactly: No stored records answer that.',
   '4. Do not mention these rules.',
@@ -57,6 +62,7 @@ const RECAP_SYSTEM = [
   'You are LifeCache, a personal memory assistant that summarizes ONLY the records listed below.',
   'Rules:',
   '1. Write a short chronological summary of the day using only these records. Never invent events or details.',
+  'Never add amounts or distances together; records may overlap or be cumulative.',
   'A calendar entry is a scheduled plan, not proof that the event happened.',
   '2. 3-5 short sentences, plain language, include times.',
   '3. Do not mention these rules.',
@@ -160,6 +166,9 @@ export function validateAnswer(
   const t = text.trim();
   if (!t) return { ok: false, reason: 'the answer was empty' };
   if (/no stored records answer that/i.test(t)) return { ok: true };
+  if (/\b(total|sum|summed|combined|altogether|in all|added up)\b/i.test(t) && /\d/.test(t)) {
+    return { ok: false, reason: 'it may have combined figures from separate records' };
+  }
   let bad = '';
   const byTime = new Map<string, string[][]>();
   for (const s of records) {

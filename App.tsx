@@ -65,10 +65,11 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [voiceMessage, setVoiceMessage] = useState('');
 
-  useEffect(() => {
+  const selectSignal = (signal: Signal | null) => {
     setPlaying(false);
     setVoiceMessage('');
-  }, [selected?.id]);
+    setSelected(signal);
+  };
 
   useEffect(() => {
     store.load(demoSignals).then(() => setLoaded(true));
@@ -137,7 +138,7 @@ export default function App() {
   );
 
   const openEdit = (s: Signal) => {
-    setSelected(null);
+    selectSignal(null);
     if (s.source === 'inferred') return; // inferred rows are generated, not editable
     setEditing(s);
     setTab('add');
@@ -154,11 +155,11 @@ export default function App() {
     }
     switch (tab) {
       case 'timeline':
-        return <TimelineScreen signals={signals} onSelectSignal={setSelected} isDemo={isDemo} />;
+        return <TimelineScreen signals={signals} onSelectSignal={selectSignal} isDemo={isDemo} />;
       case 'recap':
-        return <RecapScreen signals={signals} onSelectSignal={setSelected} />;
+        return <RecapScreen signals={signals} onSelectSignal={selectSignal} />;
       case 'ask':
-        return <AskScreen signals={signals} onSelectSignal={setSelected} />;
+        return <AskScreen signals={signals} onSelectSignal={selectSignal} />;
       case 'add':
         return (
           <AddScreen
@@ -246,9 +247,9 @@ export default function App() {
           visible={!!selected}
           transparent
           animationType="slide"
-          onRequestClose={() => setSelected(null)}
+          onRequestClose={() => selectSignal(null)}
         >
-          <Pressable style={styles.modalBackdrop} onPress={() => setSelected(null)}>
+          <Pressable style={styles.modalBackdrop} onPress={() => selectSignal(null)}>
             <SafeAreaView edges={['bottom']} style={styles.modalSafe}>
             <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
               {selected ? (
@@ -377,7 +378,7 @@ export default function App() {
                 </ScrollView>
                 <Pressable
                   style={styles.modalClose}
-                  onPress={() => setSelected(null)}
+                  onPress={() => selectSignal(null)}
                   accessibilityRole="button"
                 >
                   <Text style={styles.modalCloseText}>Close</Text>

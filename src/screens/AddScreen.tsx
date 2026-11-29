@@ -12,13 +12,14 @@ import { Signal, SignalType, SIGNAL_META } from '../types';
 import { theme, radius } from '../theme';
 import { store } from '../store';
 import { transcribeVoice } from '../capture/voiceTranscription';
+import { useNow } from '../hooks/useNow';
 import { Chip, SectionLabel } from '../components/ui';
-import { DAY_MS } from '../engine/tz';
-import { dayStartInZone, deviceZone, partsInZone, zoneOf } from '../engine/tz';
+import { DAY_MS, dayStartInZone, deviceZone, partsInZone, zoneOf } from '../engine/tz';
 import {
   Attachment,
   pickPhoto,
   pickDocument,
+  pickVoiceFile,
   startVoiceRecording,
   stopVoiceRecording,
   readAttachmentContent,
@@ -38,6 +39,7 @@ export function AddScreen({
   editing: Signal | null;
   onDone: () => void;
 }) {
+  const now = useNow();
   const [type, setType] = useState<SignalType>(editing?.type ?? 'photo');
   const [title, setTitle] = useState(editing?.title ?? '');
   const [detail, setDetail] = useState(editing?.detail ?? '');
@@ -103,6 +105,18 @@ export function AddScreen({
         const ok = await startVoiceRecording();
         setRecording(ok);
       }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const chooseVoiceFile = async () => {
+    setBusy(true);
+    try {
+      const file = await pickVoiceFile();
+      if (file) setAttachment(file);
+    } catch {
+      setError('Could not save that audio file. Check its size and free storage, then try again.');
     } finally {
       setBusy(false);
     }
@@ -214,6 +228,7 @@ export function AddScreen({
       ) : null}
 
       {type === 'voice' ? (
+        <>
         <Pressable
           style={[styles.attachBtn, recording && styles.attachBtnLive]}
           onPress={toggleRecording}
@@ -235,6 +250,11 @@ export function AddScreen({
                 : 'The mic runs only while you record. No background listening.'}
           </Text>
         </Pressable>
+        <Pressable style={styles.attachBtn} onPress={chooseVoiceFile} disabled={busy || recording} accessibilityRole="button" accessibilityLabel="Choose an audio file">
+          <Text style={styles.attachBtnText}>Choose an audio file</Text>
+          <Text style={styles.attachHint}>Only the file you choose is copied to this device&apos;s private storage.</Text>
+        </Pressable>
+        </>
       ) : null}
 
       <SectionLabel>What happened</SectionLabel>
@@ -277,7 +297,7 @@ export function AddScreen({
           <Text style={styles.dayText}>{dayLabel}</Text>
           <Text style={styles.dayDate}>
             {new Date(
-              dayStartInZone(Date.now(), deviceZone()) - dayOffset * DAY_MS,
+              dayStartInZone(now, deviceZone()) - dayOffset * DAY_MS,
             ).toLocaleDateString('en-IN', {
               weekday: 'short', day: 'numeric', month: 'short',
             })}

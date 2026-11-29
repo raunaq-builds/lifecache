@@ -11,7 +11,7 @@ export function SearchSection() {
   const [progress, setProgress] = useState(0);
   const [msg, setMsg] = useState('');
   const refresh = async () => setPresent((await embedStatus()).complete);
-  useEffect(() => { if (Platform.OS !== 'web') refresh(); }, []);
+  useEffect(() => { if (Platform.OS !== 'web') void Promise.resolve().then(refresh); }, []);
   if (Platform.OS === 'web') return null;
   const download = async () => {
     setMsg(''); setBusy(true); setProgress(0);

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
 import { theme } from '../theme';
 import { Card, Badge } from './ui';
@@ -27,26 +27,20 @@ export function AiAnswer({
   const mounted = useRef(true);
   const running = useRef(false);
   const runSeq = useRef(0);
+  const runRef = useRef(run);
 
   useEffect(() => {
-    mounted.current = true;
-    const timer = autoStart ? setTimeout(() => { void start(); }, 0) : null;
-    return () => {
-      if (timer) clearTimeout(timer);
-      mounted.current = false;
-      runSeq.current += 1;
-      if (running.current) cancelGeneration();
-    };
-  }, []);
+    runRef.current = run;
+  }, [run]);
 
-  const start = async () => {
+  const start = useCallback(async () => {
     if (running.current) return;
     running.current = true;
     const seq = ++runSeq.current;
     setPhase('loading');
     setError('');
     try {
-      const r = await run();
+      const r = await runRef.current();
       if (!mounted.current || seq !== runSeq.current) return;
       if (!r.text) {
         setPhase('error');
@@ -65,7 +59,18 @@ export function AiAnswer({
           : 'AI could not run on this device (memory or model error). The rules answer below still applies.',
       );
     } finally { running.current = false; }
-  };
+  }, []);
+
+  useEffect(() => {
+    mounted.current = true;
+    const timer = autoStart ? setTimeout(() => { void start(); }, 0) : null;
+    return () => {
+      if (timer) clearTimeout(timer);
+      mounted.current = false;
+      runSeq.current += 1;
+      if (running.current) cancelGeneration();
+    };
+  }, [autoStart, start]);
 
   const cancel = () => {
     runSeq.current += 1;

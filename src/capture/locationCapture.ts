@@ -14,7 +14,7 @@
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { store } from '../store';
-import { getCaptureState, isCaptureActive, isLoaded, loadCaptureState } from './captureState';
+import { isCaptureActive, isLoaded, loadCaptureState } from './captureState';
 import { syncControlNotification } from './notificationControl';
 
 export const LOCATION_TASK = 'lifecache-location-updates';

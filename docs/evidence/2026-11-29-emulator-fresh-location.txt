@@ -1,0 +1,17 @@
+Android 36 x86_64 Play Store emulator, unminified diagnostic APK SHA-256
+eb6de35dbda1a420a54fc469a6c6aed3d0944224408f1777d03f4521fe7cd18b.
+The APK uses the Android Debug certificate and is not an owner deliverable.
+
+On the Ask screen, the question "where am i today" showed that there was no
+recorded location and offered the separate foreground location action.
+After granting foreground location permission and injecting synthetic emulator
+coordinates (latitude 28.61390, longitude 77.20900), the app displayed:
+"Fresh device fix: 28.61390, 77.20900. Measured just now. Estimated accuracy:
+±5 m. This is a measurement, not a named address."
+
+The initial request prompted for Google's optional Location Accuracy mode;
+declining it failed the request, and accepting it in this synthetic emulator
+allowed a subsequent request to return the injected fix. The newer source
+sets mayShowUserSettingsDialog=false; that change is not in this APK and is
+UNCHECKED on device. This test does not establish real GPS accuracy,
+background location capture, physical-phone behavior, or a signed release.

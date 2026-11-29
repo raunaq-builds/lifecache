@@ -26,7 +26,7 @@ export function AiSection() {
 
   useEffect(() => {
     if (Platform.OS === 'web') return;
-    refresh();
+    void Promise.resolve().then(refresh);
     const un = subscribeEngine(setEngine);
     return un;
   }, []);
@@ -115,7 +115,7 @@ export function AiSection() {
         {msg ? <Text style={styles.msg}>{msg}</Text> : null}
         <Text style={styles.honesty}>
           Without the model, Ask and Recap use the deterministic rules engine and say so. AI answers
-          are generated only from the records shown to the model and are labeled "AI (on-device)".
+          are generated only from the records shown to the model and are labeled &quot;AI (on-device)&quot;.
         </Text>
       </Card>
     </View>

@@ -94,7 +94,7 @@ export function CaptureSection() {
       setState(s);
       refreshPerms();
     });
-    refreshPerms();
+    void Promise.resolve().then(refreshPerms);
     const t = setInterval(refreshPerms, 5000); // status reflects OS truth
     return () => {
       un();
@@ -349,7 +349,7 @@ export function CaptureSection() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.name}>Location</Text>
                 <Text style={styles.meta}>
-                  Records where you were, in the background. Needs system "Allow all the time".
+                  Records where you were, in the background. Needs system &quot;Allow all the time&quot;.
                   Status: {locStatus}. {locDetail}
                 </Text>
               </View>
@@ -540,7 +540,7 @@ export function CaptureSection() {
             {scanMsg ? <Text style={styles.msg}>{scanMsg}</Text> : null}
 
             <Text style={styles.honesty}>
-              Captured records are labeled source "sensor". Background operation is best-effort: the
+              Captured records are labeled source &quot;sensor&quot;. Background operation is best-effort: the
               OS or battery savers can stop it, and the status above says so instead of pretending.
               Auto-restart after reboot is attempted but depends on the phone brand.
             </Text>

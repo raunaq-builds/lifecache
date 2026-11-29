@@ -3,7 +3,7 @@ import { requireOptionalNativeModule } from 'expo';
 import * as FileSystem from 'expo-file-system/legacy';
 import { getCaptureState, isCaptureActive, subscribeCapture } from './captureState';
 import { store } from '../store';
-import { commitVoiceInference } from './voiceCommit';
+import { cleanVoiceTranscript, commitVoiceInference } from './voiceCommit';
 
 // whisper.cpp multilingual tiny model, MIT. Pinned file hash and size from the
 // publisher's model metadata; no recording or transcript leaves this device.
@@ -112,7 +112,7 @@ async function runTranscription(id: string): Promise<VoiceResult> {
     if (!active()) await stop().catch(() => {});
     const result = await job.promise;
     if (!active() || result.isAborted) return 'off';
-    const fullText = result.result.trim();
+    const fullText = cleanVoiceTranscript(result.result);
     const end = fullText.length > 4096 && /[\uD800-\uDBFF]/.test(fullText[4095]) ? 4095 : 4096;
     const text = fullText.slice(0, end);
     if (!text) return 'empty';
