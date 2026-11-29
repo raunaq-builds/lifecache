@@ -77,7 +77,11 @@ export async function syncControlNotification(): Promise<void> {
   if (isCaptureActive('appActivity')) {
     try { activityRegistered = await (await import('./activityScan')).isActivityScanRegistered(); } catch { /* no native module or registration */ }
   }
-  if (!s.consentGiven || (!locActive && !photosActive && !activityRegistered && !s.pauseAll)) {
+  let smsRegistered = false;
+  if (isCaptureActive('messages')) {
+    try { smsRegistered = await (await import('./messagesScan')).isSmsScanRegistered(); } catch { /* no native module or registration */ }
+  }
+  if (!s.consentGiven || (!locActive && !photosActive && !activityRegistered && !smsRegistered && !s.pauseAll)) {
     await Notifications.dismissNotificationAsync(CONTROL_NOTIF_ID).catch(() => {});
     return;
   }
@@ -89,6 +93,7 @@ export async function syncControlNotification(): Promise<void> {
         locActive ? (hasSavedFix() ? 'Location on' : resuming ? 'Resuming, waiting for first location fix' : 'Location started, no fix saved yet') : 'Location off',
         photosActive ? 'Photo scan on' : null,
         activityRegistered ? 'App activity scan registered' : null,
+        smsRegistered ? 'SMS scan registered' : null,
       ]
         .filter(Boolean)
         .join(' · ');

@@ -33,6 +33,7 @@ import { reconcileLocationCapture } from './src/capture/locationCapture';
 import { reconcilePhotoScan, scanNewPhotos } from './src/capture/photoScan';
 import { scanCalendar } from './src/capture/calendarScan';
 import { reconcileActivityScan, scanAppActivity } from './src/capture/activityScan';
+import { reconcileSmsScan, scanSmsInbox } from './src/capture/messagesScan';
 import { setupNotificationControl, handleControlResponse, syncControlNotification } from './src/capture/notificationControl';
 
 type Tab = 'timeline' | 'recap' | 'ask' | 'add' | 'settings';
@@ -95,6 +96,7 @@ export default function App() {
           console.warn(`[LC-NOTIF] applyPause(${v}) photo reconcile threw: ${String((e as Error)?.message)}`);
         }
         await reconcileActivityScan().catch(() => {});
+        await reconcileSmsScan().catch(() => {});
       };
       sub = Notifications.addNotificationResponseReceivedListener((res) => {
         handleControlResponse(res, applyPause).then((action) => {
@@ -104,18 +106,22 @@ export default function App() {
       foregroundSub = AppState.addEventListener('change', (next) => {
         if (next !== 'active') return;
         void (async () => {
-          await reconcileActivityScan();
-          await scanAppActivity();
+          await reconcileActivityScan().catch(() => {});
+          await reconcileSmsScan().catch(() => {});
+          await scanAppActivity().catch(() => null);
+          await scanSmsInbox().catch(() => null);
           await syncControlNotification();
         })().catch(() => {});
       });
       await reconcileLocationCapture();
       await reconcilePhotoScan();
       await reconcileActivityScan().catch(() => {});
+      await reconcileSmsScan().catch(() => {});
       await syncControlNotification();
       await scanNewPhotos(); // no-op unless the user turned photo scan on
       await scanCalendar().catch(() => null); // no-op unless the user turned calendar on
       await scanAppActivity().catch(() => null); // no-op unless explicitly enabled
+      await scanSmsInbox().catch(() => null); // no-op unless explicitly enabled
     })();
     return () => { sub?.remove(); foregroundSub?.remove(); };
   }, []);

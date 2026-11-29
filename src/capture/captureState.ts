@@ -36,6 +36,10 @@ export interface CaptureState {
   lastActivityScan: number;
   /** Changes on consent, activity-toggle and pause transitions to invalidate in-flight reads. */
   activityGeneration: number;
+  /** SMS inbox collection begins only after opt-in or resume. */
+  messagesSince: number;
+  lastMessagesScan: number;
+  messagesGeneration: number;
 }
 
 export const defaultCaptureState = (): CaptureState => ({
@@ -48,6 +52,9 @@ export const defaultCaptureState = (): CaptureState => ({
   appActivitySince: 0,
   lastActivityScan: 0,
   activityGeneration: 0,
+  messagesSince: 0,
+  lastMessagesScan: 0,
+  messagesGeneration: 0,
 });
 
 type Listener = (s: CaptureState) => void;
@@ -103,12 +110,13 @@ function update(next: Partial<CaptureState>) {
 }
 
 export const setConsent = (given: boolean) =>
-  update({ consentAsked: true, consentGiven: given, ...(given ? {} : { sources: defaultCaptureState().sources, activityGeneration: state.activityGeneration + 1 }) });
+  update({ consentAsked: true, consentGiven: given, ...(given ? {} : { sources: defaultCaptureState().sources, activityGeneration: state.activityGeneration + 1, messagesGeneration: state.messagesGeneration + 1 }) });
 export const setPauseAll = (v: boolean) => {
   if (v === state.pauseAll) return;
   const now = Date.now();
-  update({ pauseAll: v, activityGeneration: state.activityGeneration + 1,
-    ...(!v && state.sources.appActivity ? { appActivitySince: now, lastActivityScan: now } : {}) });
+  update({ pauseAll: v, activityGeneration: state.activityGeneration + 1, messagesGeneration: state.messagesGeneration + 1,
+    ...(!v && state.sources.appActivity ? { appActivitySince: now, lastActivityScan: now } : {}),
+    ...(!v && state.sources.messages ? { messagesSince: now, lastMessagesScan: now } : {}) });
 };
 export const setSourceEnabled = (src: keyof CaptureState['sources'], v: boolean) => {
   const changed = state.sources[src] !== v;
@@ -120,6 +128,10 @@ export const setSourceEnabled = (src: keyof CaptureState['sources'], v: boolean)
       activityGeneration: state.activityGeneration + 1,
       ...(v ? { appActivitySince: now, lastActivityScan: now } : {}),
     } : {}),
+    ...(src === 'messages' && changed ? {
+      messagesGeneration: state.messagesGeneration + 1,
+      ...(v ? { messagesSince: now, lastMessagesScan: now } : {}),
+    } : {}),
   });
 };
 export const setLastPhotoScan = (ts: number) => update({ lastPhotoScan: ts });
@@ -128,6 +140,10 @@ export const setLastCalendarScan = (ts: number) => update({ lastCalendarScan: ts
 export const setLastActivityScan = (ts: number) => update({ lastActivityScan: ts });
 export const initializeActivityWatermark = (ts: number) => update({
   appActivitySince: ts, lastActivityScan: ts, activityGeneration: state.activityGeneration + 1,
+});
+export const setLastMessagesScan = (ts: number) => update({ lastMessagesScan: ts });
+export const initializeMessagesWatermark = (ts: number) => update({
+  messagesSince: ts, lastMessagesScan: ts, messagesGeneration: state.messagesGeneration + 1,
 });
 
 /** Effective enablement: consent AND toggle AND not paused. */

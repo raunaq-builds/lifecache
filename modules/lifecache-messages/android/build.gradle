@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'app.lifecache.messages'
+version = '1.0.0'
+
+android {
+  namespace 'app.lifecache.messages'
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}

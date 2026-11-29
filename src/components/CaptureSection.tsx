@@ -21,6 +21,7 @@ import { isGivenUpTextRead, retryPatch } from '../capture/photoText';
 import { scanNewPhotos, readPendingPhotoText, importEarlierPhotos, reconcilePhotoScan, getBackgroundScanStatus, BackgroundScanStatus } from '../capture/photoScan';
 import { scanCalendar } from '../capture/calendarScan';
 import { hasActivityAccess, openActivitySettings, reconcileActivityScan, scanAppActivity } from '../capture/activityScan';
+import { hasSmsAccess, reconcileSmsScan, requestSmsAccess, scanSmsInbox } from '../capture/messagesScan';
 import { setupNotificationControl, syncControlNotification } from '../capture/notificationControl';
 import * as MediaLibrary from 'expo-media-library/legacy';
 import * as Notifications from 'expo-notifications';
@@ -36,6 +37,7 @@ export function CaptureSection() {
   const [photoPerm, setPhotoPerm] = useState(false);
   const [calPerm, setCalPerm] = useState(false);
   const [activityPerm, setActivityPerm] = useState(false);
+  const [smsPerm, setSmsPerm] = useState(false);
   const [locRunning, setLocRunning] = useState(false);
   const lastRunLogged = React.useRef<boolean | null>(null);
   const [scanMsg, setScanMsg] = useState('');
@@ -78,6 +80,7 @@ export function CaptureSection() {
     }
     setCalPerm(!!cp?.granted);
     setActivityPerm(await hasActivityAccess().catch(() => false));
+    setSmsPerm(await hasSmsAccess().catch(() => false));
   };
 
   useEffect(() => {
@@ -101,6 +104,7 @@ export function CaptureSection() {
     await reconcileLocationCapture();
     await reconcilePhotoScan();
     await reconcileActivityScan().catch(() => {});
+    await reconcileSmsScan().catch(() => {});
     await syncControlNotification();
   };
 
@@ -188,6 +192,33 @@ export function CaptureSection() {
       }
       await syncControlNotification();
       setScanMsg('App activity capture could not be started. Check Usage Access and try again.');
+    } finally {
+      setBusy(false);
+      void refreshPerms();
+    }
+  };
+
+  const toggleSms = async (v: boolean) => {
+    setBusy(true);
+    try {
+      if (v && !(await requestSmsAccess())) {
+        setScanMsg('SMS permission was not granted. SMS capture stays off.');
+        return;
+      }
+      setSourceEnabled('messages', v);
+      await reconcileSmsScan();
+      await syncControlNotification();
+      if (v) {
+        const result = await scanSmsInbox();
+        setScanMsg(result.scanned ? 'SMS inbox capture starts from now.' : 'SMS capture is enabled; a scan could not run yet.');
+      }
+    } catch {
+      if (v) {
+        setSourceEnabled('messages', false);
+        await reconcileSmsScan().catch(() => {});
+      }
+      await syncControlNotification();
+      setScanMsg('SMS capture could not be started. Check permission and try again.');
     } finally {
       setBusy(false);
       void refreshPerms();
@@ -444,6 +475,23 @@ export function CaptureSection() {
             ) : null}
             {Platform.OS === 'android' ? (
               <>
+                <View style={styles.divider} />
+                <View style={styles.row}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.name}>Received SMS</Text>
+                    <Text style={styles.meta}>
+                      With SMS permission, saves the sender, message text and receipt time from new SMS inbox records on this device. It does not read outgoing SMS, MMS or chat-app messages. Starts when you enable it; pausing skips the paused period. Android may delay some messages or background scans, and messages delayed across a pause can be missed.
+                    </Text>
+                  </View>
+                  <Switch
+                    accessibilityLabel="Received SMS capture"
+                    accessibilityState={{ checked: state.sources.messages }}
+                    value={state.sources.messages}
+                    disabled={busy || state.pauseAll}
+                    onValueChange={toggleSms}
+                  />
+                </View>
+                {!smsPerm && state.sources.messages ? <Text style={styles.warn}>SMS permission is missing; SMS capture cannot run.</Text> : null}
                 <View style={styles.divider} />
                 <View style={styles.row}>
                   <View style={{ flex: 1 }}>
