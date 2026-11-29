@@ -1,0 +1,18 @@
+Android 36 x86_64 emulator, unminified test-only APK SHA-256
+2c99810720368e4c9108d5ca6a4dd65867a2505f2fe69f1c48bc7b1c2a97653b
+(Android Debug certificate; not a release or owner deliverable).
+
+The app-activity switch was initially off. Attempting to enable it without
+Usage Access opened Android's usage-access settings. The settings UI tap did
+not take effect during emulator slowdown; access was instead granted with
+the emulator's ADB app-ops test interface. After returning and reopening the
+app, the activity switch was enabled and the UI said capture starts now.
+Android Settings was opened, followed by LifeCache. The timeline then showed
+foreground evidence records for the Settings and LifeCache package names,
+with UTC timestamps. This was a foreground/reopen path, not proof of a
+WorkManager execution.
+
+Pause/resume, access revocation, historical exclusion, scheduled execution,
+physical-device behavior and a release-signed artifact remain UNCHECKED.
+System UI and LifeCache showed intermittent unresponsiveness on this
+memory-constrained emulator; the cause was not established.
