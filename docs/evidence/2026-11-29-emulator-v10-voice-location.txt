@@ -1,0 +1,10 @@
+Android 36 x86_64 Play Store emulator; isolated synthetic test data.
+APK: version 1.2.1 / code 10, unminified diagnostic built from 7b5e1b6.
+SHA-256: 0aab28913f83f777b0535e296e5d7214f2b3a7135337b16c622ba66993952c52.
+This APK uses the debug signing key and is not a release deliverable.
+
+Installed with adb install -r over the prior debug diagnostic without clearing emulator data. The timeline retained its earlier test records. This is not an upgrade test over the owner's release-signed app.
+
+Imported a locally generated synthetic AAC sample through Add > Voice note > Choose an audio file. Saved it as SAMPLE_voice_museum. Search showed the original record as EVIDENCE and a separate AI voice transcription as INFERRED, with the exact synthetic phrase: "This is a sample voice note. We visited the science museum on Saturday." The voice model had previously been downloaded and transcription consent enabled. This verifies one English synthetic speech sample, not general accuracy, cancellation, silence filtering, or a physical device.
+
+Asked "where am i today", selected Get fresh location, and injected emulator coordinates 28.61390, 77.20900. After a second request the app showed those coordinates, measured just now, with estimated accuracy +/-5 m. No named address was claimed. The first request returned the emulator's prior coordinate; injection and location updates are asynchronous. Google Location Accuracy was already enabled in this emulator, so this does not establish behavior with that setting disabled or with real GPS.
