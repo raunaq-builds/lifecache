@@ -12,7 +12,12 @@ foreground evidence records for the Settings and LifeCache package names,
 with UTC timestamps. This was a foreground/reopen path, not proof of a
 WorkManager execution.
 
-Pause/resume, access revocation, historical exclusion, scheduled execution,
+With global pause on, Settings was opened and the app brought back. After
+resume and reopen, the timeline contained the earlier 09:57 UTC test events
+and later events after resume, with no event shown from the paused interval.
+This is a narrow observation of one paused interval on this emulator.
+
+Access revocation, general historical exclusion, scheduled execution,
 physical-device behavior and a release-signed artifact remain UNCHECKED.
 System UI and LifeCache showed intermittent unresponsiveness on this
 memory-constrained emulator; the cause was not established.

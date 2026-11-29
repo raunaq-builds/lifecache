@@ -12,7 +12,13 @@ same sample text and synthetic sender, source sensor, and receipt time in UTC.
 The app also displayed an SMS scan registered notification; registration is
 not proof that Android ran a scheduled background task.
 
+With global pause enabled, a second synthetic SMS containing the unique word
+"paused" was injected. After resuming and force-stopping/reopening the app,
+Ask's literal content search for that word returned no matching record. The
+first sample SMS remained in the timeline. This checks one paused message,
+not delayed delivery or every pause transition.
+
 This verifies one received-SMS import after reopen on this emulator only. It
-does not verify scheduling, pause/resume, permission withdrawal, delayed SMS,
+does not verify scheduling, permission withdrawal, delayed SMS,
 other message types, a physical phone, or a release-signed build. The emulator
 and System UI showed intermittent unresponsiveness under memory pressure.
