@@ -18,6 +18,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    permissions:
+      contents: write
     steps:
       - name: Free disk space (previous run died with No space left on device)
         run: |
@@ -69,8 +71,23 @@ jobs:
           echo "BASELINE cert:"; $BT/apksigner verify --print-certs /tmp/baseline.apk | grep -E "SHA-256|Verifies"
           $BT/aapt2 dump badging "$APK" | grep -E "package:|sdkVersion|targetSdk" | head -3
           cp "$APK" lifecache-native.apk
+          sha256sum lifecache-native.apk
+      - name: Publish APK as a DRAFT release (not visible to the public)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "lc-main-${GITHUB_RUN_ID}" lifecache-native.apk -R "${{ github.repository }}" --draft --prerelease --target "${GITHUB_SHA}" --title "LifeCache main build ${GITHUB_SHA:0:7} (draft)" --notes "Built from main ${GITHUB_SHA}. Draft, not public."
+      - name: Publish encrypted copy for private transfer (ciphertext only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LC_ENC_PASS: ${{ secrets.LC_ENC_PASS }}
+        run: |
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:LC_ENC_PASS -in lifecache-native.apk -out lifecache-native.apk.enc
+          sha256sum lifecache-native.apk.enc
+          gh release create "enc-${GITHUB_RUN_ID}" lifecache-native.apk.enc -R "${{ github.repository }}" --prerelease --target "${GITHUB_SHA}" --title "transfer blob ${GITHUB_RUN_ID}" --notes "Encrypted transfer blob. Temporary."
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: lifecache-native-apk
           path: lifecache-native.apk
-          retention-days: 7
+          retention-days: 3
