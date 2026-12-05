@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import {
   AccessibilityInfo,
   Animated,
@@ -24,18 +24,15 @@ function startWatcher() {
   });
 }
 
+function subscribeReducedMotion(notify: () => void) {
+  listeners.add(notify);
+  startWatcher();
+  return () => { listeners.delete(notify); };
+}
+
 /** Honors the OS reduced-motion setting; animations become instant. */
 export function useReducedMotion(): boolean {
-  const [reduce, setReduce] = useState(cachedReduce ?? false);
-  useEffect(() => {
-    startWatcher();
-    if (cachedReduce != null) setReduce(cachedReduce);
-    listeners.add(setReduce);
-    return () => {
-      listeners.delete(setReduce);
-    };
-  }, []);
-  return reduce;
+  return useSyncExternalStore(subscribeReducedMotion, () => cachedReduce ?? false, () => false);
 }
 
 /** Gentle fade + rise on mount. `delay` enables simple stagger. */
@@ -51,7 +48,7 @@ export function FadeIn({
   style?: StyleProp<ViewStyle>;
 }) {
   const reduce = useReducedMotion();
-  const anim = useRef(new Animated.Value(0)).current;
+  const [anim] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (reduce) {
       anim.setValue(1);
@@ -99,7 +96,7 @@ export function PressableSoft({
   accessibilityLabel?: string;
 }) {
   const reduce = useReducedMotion();
-  const scale = useRef(new Animated.Value(1)).current;
+  const [scale] = useState(() => new Animated.Value(1));
   const settle = (to: number) => {
     if (reduce) return;
     Animated.spring(scale, {

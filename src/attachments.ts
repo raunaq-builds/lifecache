@@ -64,6 +64,16 @@ export async function pickDocument(): Promise<Attachment | null> {
   return keepFile(a.uri, a.name ?? `document-${Date.now()}`, a.mimeType ?? 'application/octet-stream');
 }
 
+/** Import one user-selected audio file into private storage. */
+export async function pickVoiceFile(): Promise<Attachment | null> {
+  const res = await DocumentPicker.getDocumentAsync({ type: 'audio/*', copyToCacheDirectory: true, multiple: false });
+  if (res.canceled || !res.assets?.length) return null;
+  const a = res.assets[0];
+  if (a.size != null && a.size > 100 * 1024 * 1024) throw new Error('Audio file is too large');
+  const mime = a.mimeType?.startsWith('audio/') ? a.mimeType : 'audio/*';
+  return keepFile(a.uri, a.name ?? `voice-${Date.now()}`, mime);
+}
+
 let activeRecording: InstanceType<typeof AudioModule.AudioRecorder> | null = null;
 
 export async function startVoiceRecording(): Promise<boolean> {
@@ -83,6 +93,8 @@ export async function startVoiceRecording(): Promise<boolean> {
     return false;
   }
   await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+  // Expo exposes AudioRecorder through its native module namespace at runtime.
+  // eslint-disable-next-line import/namespace
   const rec = new AudioModule.AudioRecorder(RecordingPresets.HIGH_QUALITY);
   await rec.prepareToRecordAsync();
   rec.record();

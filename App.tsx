@@ -10,6 +10,7 @@ import {
   StatusBar,
   Image,
   ScrollView,
+  AppState,
 } from 'react-native';
 import { playAttachment, openAttachment } from './src/attachments';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -31,7 +32,10 @@ import { loadCaptureState, setPauseAll } from './src/capture/captureState';
 import { reconcileLocationCapture } from './src/capture/locationCapture';
 import { reconcilePhotoScan, scanNewPhotos } from './src/capture/photoScan';
 import { scanCalendar } from './src/capture/calendarScan';
-import { setupNotificationControl, handleControlResponse } from './src/capture/notificationControl';
+import { reconcileActivityScan, scanAppActivity } from './src/capture/activityScan';
+import { reconcileSmsScan, scanSmsInbox } from './src/capture/messagesScan';
+import { cleanupVoiceTemporaryFiles, transcribeVoice } from './src/capture/voiceTranscription';
+import { setupNotificationControl, handleControlResponse, syncControlNotification } from './src/capture/notificationControl';
 
 type Tab = 'timeline' | 'recap' | 'ask' | 'add' | 'settings';
 
@@ -59,13 +63,17 @@ export default function App() {
   const [editing, setEditing] = useState<Signal | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [voiceMessage, setVoiceMessage] = useState('');
 
-  useEffect(() => {
+  const selectSignal = (signal: Signal | null) => {
     setPlaying(false);
-  }, [selected?.id]);
+    setVoiceMessage('');
+    setSelected(signal);
+  };
 
   useEffect(() => {
     store.load(demoSignals).then(() => setLoaded(true));
+    void cleanupVoiceTemporaryFiles();
   }, []);
 
   // Background capture bootstrap (native only): restore consent state,
@@ -74,6 +82,7 @@ export default function App() {
   useEffect(() => {
     if (Platform.OS === 'web') return;
     let sub: Notifications.Subscription | undefined;
+    let foregroundSub: { remove(): void } | undefined;
     (async () => {
       await loadCaptureState();
       await setupNotificationControl();
@@ -91,18 +100,35 @@ export default function App() {
         } catch (e) {
           console.warn(`[LC-NOTIF] applyPause(${v}) photo reconcile threw: ${String((e as Error)?.message)}`);
         }
+        await reconcileActivityScan().catch(() => {});
+        await reconcileSmsScan().catch(() => {});
       };
       sub = Notifications.addNotificationResponseReceivedListener((res) => {
         handleControlResponse(res, applyPause).then((action) => {
           if (action === 'open') setTab('settings');
         });
       });
+      foregroundSub = AppState.addEventListener('change', (next) => {
+        if (next !== 'active') return;
+        void (async () => {
+          await reconcileActivityScan().catch(() => {});
+          await reconcileSmsScan().catch(() => {});
+          await scanAppActivity().catch(() => null);
+          await scanSmsInbox().catch(() => null);
+          await syncControlNotification();
+        })().catch(() => {});
+      });
       await reconcileLocationCapture();
       await reconcilePhotoScan();
+      await reconcileActivityScan().catch(() => {});
+      await reconcileSmsScan().catch(() => {});
+      await syncControlNotification();
       await scanNewPhotos(); // no-op unless the user turned photo scan on
       await scanCalendar().catch(() => null); // no-op unless the user turned calendar on
+      await scanAppActivity().catch(() => null); // no-op unless explicitly enabled
+      await scanSmsInbox().catch(() => null); // no-op unless explicitly enabled
     })();
-    return () => sub?.remove();
+    return () => { sub?.remove(); foregroundSub?.remove(); };
   }, []);
 
   const signals = store.all;
@@ -112,7 +138,7 @@ export default function App() {
   );
 
   const openEdit = (s: Signal) => {
-    setSelected(null);
+    selectSignal(null);
     if (s.source === 'inferred') return; // inferred rows are generated, not editable
     setEditing(s);
     setTab('add');
@@ -129,11 +155,11 @@ export default function App() {
     }
     switch (tab) {
       case 'timeline':
-        return <TimelineScreen signals={signals} onSelectSignal={setSelected} isDemo={isDemo} />;
+        return <TimelineScreen signals={signals} onSelectSignal={selectSignal} isDemo={isDemo} />;
       case 'recap':
-        return <RecapScreen signals={signals} onSelectSignal={setSelected} />;
+        return <RecapScreen signals={signals} onSelectSignal={selectSignal} />;
       case 'ask':
-        return <AskScreen signals={signals} onSelectSignal={setSelected} />;
+        return <AskScreen signals={signals} onSelectSignal={selectSignal} />;
       case 'add':
         return (
           <AddScreen
@@ -221,9 +247,9 @@ export default function App() {
           visible={!!selected}
           transparent
           animationType="slide"
-          onRequestClose={() => setSelected(null)}
+          onRequestClose={() => selectSignal(null)}
         >
-          <Pressable style={styles.modalBackdrop} onPress={() => setSelected(null)}>
+          <Pressable style={styles.modalBackdrop} onPress={() => selectSignal(null)}>
             <SafeAreaView edges={['bottom']} style={styles.modalSafe}>
             <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
               {selected ? (
@@ -253,6 +279,24 @@ export default function App() {
                       resizeMode="cover"
                       accessibilityLabel={selected.attachmentName ?? 'attached photo'}
                     />
+                  ) : null}
+                  {selected.type === 'voice' && selected.attachmentUri && selected.attachmentMime?.startsWith('audio/') ? (
+                    <View style={styles.readBox}>
+                      <Text style={styles.readHead}>AI transcription (inferred)</Text>
+                      <Text style={styles.modalNote}>Generated on this device. Words may be wrong; the recording is the evidence.</Text>
+                      {signals.filter((s) => s.source === 'inferred' && s.relatedSignalId === selected.id).map((s) => (
+                        <Text key={s.id} style={styles.readItem}>{s.detail}</Text>
+                      ))}
+                      {voiceMessage ? <Text style={styles.modalNote}>{voiceMessage}</Text> : null}
+                      {!signals.some((s) => s.source === 'inferred' && s.relatedSignalId === selected.id) ? (
+                        <Pressable style={styles.modalBtn} onPress={() => {
+                          setVoiceMessage('Transcribing on this device…');
+                          void transcribeVoice(selected.id).then((result) => setVoiceMessage(result === 'saved' ? 'Transcription saved as an inference.' : result === 'off' ? 'Turn on voice transcription and resume capture in Data.' : result === 'not-ready' ? 'Download the speech model in Data first.' : result === 'not-saved' ? 'The transcription could not be saved safely. Check the storage warning.' : result === 'empty' ? 'No speech was transcribed.' : 'Transcription is unavailable or another voice note is processing.')).catch(() => setVoiceMessage('Transcription failed. The recording is unchanged; check its length and try again.'));
+                        }} accessibilityRole="button" accessibilityLabel="Transcribe voice note">
+                          <Text style={styles.modalBtnText}>Transcribe voice note</Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
                   ) : null}
                   {selected.attachmentUri &&
                   selected.attachmentMime?.startsWith('audio/') ? (
@@ -334,7 +378,7 @@ export default function App() {
                 </ScrollView>
                 <Pressable
                   style={styles.modalClose}
-                  onPress={() => setSelected(null)}
+                  onPress={() => selectSignal(null)}
                   accessibilityRole="button"
                 >
                   <Text style={styles.modalCloseText}>Close</Text>

@@ -14,6 +14,20 @@ const freshStore = () => {
   return adapter;
 };
 
+test('voice inference is removed when its recording is replaced or deleted', async () => {
+  freshStore();
+  await store.load(() => NO_SEED);
+  const note = await store.add({ type: 'voice', timestamp: 1, title: 'Voice', attachmentUri: 'file:///attachments/a.m4a' });
+  await store.add({ type: 'voice', timestamp: 1, title: 'AI voice transcription', detail: 'guess', source: 'inferred', relatedSignalId: note.id });
+  await store.update(note.id, { title: 'Renamed' });
+  assert.equal(store.all.filter((s) => s.relatedSignalId === note.id).length, 1);
+  await store.update(note.id, { attachmentUri: 'file:///attachments/b.m4a' });
+  assert.equal(store.all.filter((s) => s.relatedSignalId === note.id).length, 0);
+  await store.add({ type: 'voice', timestamp: 1, title: 'AI voice transcription', source: 'inferred', relatedSignalId: note.id });
+  await store.remove(note.id);
+  assert.equal(store.all.some((s) => s.id === note.id || s.relatedSignalId === note.id), false);
+});
+
 const manual = (over: Partial<Signal> = {}): Signal => ({
   id: over.id ?? `t-${Math.random().toString(36).slice(2)}`,
   type: 'photo',

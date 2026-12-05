@@ -6,7 +6,6 @@
 import { Signal } from '../types';
 import { MAX_CONTEXT_RECORDS, buildAskPrompt, buildRecapPrompt, validateAnswer, wantsWholeDay } from '../engine/aiPrompt';
 import { getModelStatus, modelPath, MODEL } from './modelManager';
-import { isSampleSignal } from '../data/demoSeed';
 
 export type EngineState = 'absent' | 'idle' | 'loading' | 'busy' | 'error';
 
@@ -78,7 +77,11 @@ export async function releaseEngine(): Promise<void> {
   setState(st.present && st.complete ? 'idle' : 'absent');
 }
 
+let generationEpoch = 0;
 export function cancelGeneration(): void {
+  generationEpoch += 1;
+  // A new request for the same prompt must not share a cancelled promise.
+  inflight = null;
   try {
     ctx?.stopCompletion()?.catch(() => {});
   } catch {
@@ -102,7 +105,11 @@ function generate(system: string, user: string, truncated: boolean, recordCount:
     console.warn('[LC-AI] same prompt already running: sharing its result');
     return inflight.p;
   }
-  const run = queueTail.then(() => generateInner(system, user, truncated, recordCount, check));
+  const epoch = generationEpoch;
+  const run = queueTail.then(() => {
+    if (epoch !== generationEpoch) throw new Error('Cancelled');
+    return generateInner(system, user, truncated, recordCount, check, epoch);
+  });
   queueTail = run.catch(() => undefined);
   const entry = { key, p: run };
   inflight = entry;
@@ -113,12 +120,13 @@ function generate(system: string, user: string, truncated: boolean, recordCount:
   return run;
 }
 
-async function generateInner(system: string, user: string, truncated: boolean, recordCount: number, check?: (text: string, capped: boolean) => string | null): Promise<GenResult> {
+async function generateInner(system: string, user: string, truncated: boolean, recordCount: number, check: ((text: string, capped: boolean) => string | null) | undefined, epoch: number): Promise<GenResult> {
   console.warn('[LC-AI] start');
   if (!(await ensureEngine()) || !ctx) {
     console.warn('[LC-AI] model unavailable (engine state ' + state + ')');
     throw new Error('Model unavailable');
   }
+  if (epoch !== generationEpoch) throw new Error('Cancelled');
   console.warn('[LC-AI] engine ready, calling completion');
   setState('busy');
   const started = Date.now();
@@ -140,6 +148,7 @@ async function generateInner(system: string, user: string, truncated: boolean, r
         streamed += 1;
       },
     );
+    if (epoch !== generationEpoch) throw new Error('Cancelled');
     stage = 'result';
     const ms = Date.now() - started;
     const tps = res.timings?.predicted_per_second ?? 0;
@@ -148,31 +157,18 @@ async function generateInner(system: string, user: string, truncated: boolean, r
     const capped = streamed >= GEN_PARAMS.n_predict - 1 || (res as { stopped_limit?: number }).stopped_limit === 1;
     const bad = check ? check(outText, capped) : null;
     if (bad) {
-      console.warn(`[LC-AI] rejected by fact check: ${bad} | text=${outText.slice(0, 240).replace(/\s+/g, ' ')}`);
+      // The generated text may contain private records; never send it to logs.
+      console.warn('[LC-AI] answer rejected by fact check');
       throw new Error(`The on-device model's answer failed the check against your records (${bad}), so it is not shown. The evidence below is still accurate.`);
     }
     return { text: outText, tokensPerSec: tps, ms, truncatedInput: truncated, recordCount };
   } catch (e) {
     const err = e as { message?: string; stack?: string };
-    console.warn(`[LC-AI] FAIL stage=${stage} msg=${err?.message} stack=${(err?.stack ?? '').slice(0, 600)}`);
+    console.warn(`[LC-AI] generation failed at ${stage}`);
     throw new Error(`${stage}: ${err?.message ?? 'unknown error'}`);
   } finally {
     setState(ctx ? 'idle' : 'error');
   }
-}
-
-/**
- * Full input/output/verdict capture for SYNTHETIC demo records only (ids "demo-"),
- * in short chunks so logcat does not truncate. Real user records are never logged.
- */
-function diagSynthetic(used: Signal[], user: string, out: string, verdict: string | null) {
-  if (used.length === 0 || !used.every(isSampleSignal)) return;
-  const emit = (tag: string, body: string) => {
-    for (let i = 0; i < body.length; i += 700) console.warn(`[LC-AI-FULL] ${tag}[${i / 700}] ${body.slice(i, i + 700).replace(/\n/g, '\\n')}`);
-  };
-  emit('INPUT', user);
-  emit('OUTPUT', out);
-  console.warn(`[LC-AI-FULL] VERDICT ${verdict ?? 'accepted'}`);
 }
 
 export async function generateAskAnswer(question: string, records: Signal[], now: number): Promise<GenResult> {
@@ -181,7 +177,6 @@ export async function generateAskAnswer(question: string, records: Signal[], now
   return generate(p.system, p.user, p.truncated, p.recordCount, (text, capped) => {
     const v = validateAnswer(text, used, { capped, mode: 'sentences', coverage: wantsWholeDay(question) });
     const verdict = v.ok ? null : (v.reason ?? 'failed');
-    diagSynthetic(used, p.user, text, verdict);
     return verdict;
   });
 }

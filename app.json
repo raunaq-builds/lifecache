@@ -2,7 +2,7 @@
   "expo": {
     "name": "LifeCache",
     "slug": "lifecache",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -18,7 +18,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "app.lifecache.mobile",
-      "versionCode": 9,
+      "versionCode": 10,
       "softwareKeyboardLayoutMode": "resize",
       "allowBackup": false,
       "permissions": [
@@ -38,6 +38,14 @@
     },
     "plugins": [
       "llama.rn",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraProguardRules": "-keep class com.rnwhisper.** { *; }\n# WorkManager loads Room's generated implementation by its exact name and no-arg constructor.\n-keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }"
+          }
+        }
+      ],
       [
         "expo-location",
         {

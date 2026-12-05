@@ -1,0 +1,18 @@
+Android 36 x86_64 Play Store emulator, unminified diagnostic APK SHA-256
+eb6de35dbda1a420a54fc469a6c6aed3d0944224408f1777d03f4521fe7cd18b.
+The APK uses the Android Debug certificate and is not an owner deliverable.
+
+The voice transcription switch was initially off. After it was enabled,
+the 78 MB model was downloaded through the app and the UI displayed the
+verified-ready state. A silent M4A voice note was recorded on the emulator.
+The first automatic job was interrupted during test navigation and its outcome
+is unknown. A later explicit transcription request completed on-device: the
+record detail showed an AI-inferred result and reported it saved.
+
+The result was "[BLANK_AUDIO] [BLANK_AUDIO]", which is a silence marker,
+not speech. This exposed a defect: the diagnostic APK saved that marker as a
+transcript. Newer source filters the marker and has a unit test, but that fix
+is not in the tested APK and remains UNCHECKED on device. The test proves a
+model download, model load, M4A decode and inference completion on this
+emulator for silence; it does not prove speech recognition accuracy, robust
+cancellation, a physical phone, or a release-signed artifact.

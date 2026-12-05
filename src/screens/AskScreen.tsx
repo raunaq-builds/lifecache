@@ -14,12 +14,14 @@ import { answerQuery, QueryAnswer } from '../engine/query';
 import { Card, Chip, SectionLabel, Badge } from '../components/ui';
 import { isSampleSignal } from '../data/demoSeed';
 import { SignalRow } from '../components/SignalRow';
-import { wantsWholeDay } from '../engine/aiPrompt';
+import { asksForAggregate, wantsWholeDay } from '../engine/aiPrompt';
 import { AiAnswer } from '../components/AiAnswer';
 import { isModelReady, generateAskAnswer } from '../ai/aiEngine';
 import { embedReady, embedQuestionAndRecords } from '../ai/embedder';
 import { semanticAnswer, SemanticResult } from '../engine/semantic';
-import { latestFixAnswer, NowAnswer } from '../engine/nowIntent';
+import { formatFreshLocation, latestFixAnswer, NowAnswer } from '../engine/nowIntent';
+import { getCaptureState } from '../capture/captureState';
+import * as Location from 'expo-location';
 import { runSemBatch } from '../ai/semBatch';
 
 const SUGGESTIONS = [
@@ -41,8 +43,11 @@ export function AskScreen({
   const [answer, setAnswer] = useState<QueryAnswer | null>(null);
   const [asked, setAsked] = useState('');
   const [nowAns, setNowAns] = useState<NowAnswer | null>(null);
+  const [liveLocation, setLiveLocation] = useState('');
+  const [liveBusy, setLiveBusy] = useState(false);
   const [aiReady, setAiReady] = useState(false);
   const [aiRun, setAiRun] = useState<(() => Promise<import('../ai/aiEngine').GenResult>) | null>(null);
+  const [aiRecords, setAiRecords] = useState<Signal[]>([]);
 
   useEffect(() => {
     if (Platform.OS === 'web') return;
@@ -54,6 +59,7 @@ export function AskScreen({
   const [partial, setPartial] = useState(false);
   const [sem, setSem] = useState<{ phase: 'off' | 'running' | 'done' | 'failed'; res?: SemanticResult; ms?: number }>({ phase: 'off' });
   const [batchMsg, setBatchMsg] = useState('');
+  const [askVersion, setAskVersion] = useState(0);
   const askSeq = useRef(0);
 
   const semHides = sem.phase === 'running' || (sem.phase === 'done' && !!sem.res && sem.res.mode !== 'day');
@@ -67,6 +73,8 @@ export function AskScreen({
       return;
     }
     const seq = ++askSeq.current;
+    setAskVersion(seq);
+    setLiveLocation('');
     const na = latestFixAnswer(q, signals, Date.now());
     setNowAns(na);
     if (na) {
@@ -75,6 +83,7 @@ export function AskScreen({
       setAnswer(null);
       setAsked(q);
       setAiRun(null);
+      setAiRecords([]);
       return;
     }
     const a = answerQuery(q, signals, Date.now());
@@ -88,7 +97,20 @@ export function AskScreen({
         const e = await embedQuestionAndRecords(q, signals);
         if (seq !== askSeq.current) return;
         if (!e.ok || !e.qVec || !e.vecs) { setSem({ phase: 'failed' }); return; }
-        setSem({ phase: 'done', res: semanticAnswer(q, signals, now, e.qVec, e.vecs), ms: e.ms });
+        const ranked = semanticAnswer(q, signals, now, e.qVec, e.vecs);
+        setSem({ phase: 'done', res: ranked, ms: e.ms });
+        // Use the existing guarded semantic result, without removing intent
+        // words or treating a suggested match as confirmed evidence.
+        if (ranked.mode === 'ranked') {
+          if (ranked.shown.length && aiReady && !a.unsupported.length && !wantsWholeDay(q) && !asksForAggregate(q) &&
+              ranked.shown.every((s) => s.source !== 'inferred' && s.timeBasis !== 'saved')) {
+            setAiRecords(ranked.shown);
+            setAiRun(() => () => generateAskAnswer(q, ranked.shown, Date.now()));
+          } else {
+            setAiRecords([]);
+            setAiRun(null);
+          }
+        }
       }).catch(() => seq === askSeq.current && setSem({ phase: 'failed' }));
     }
     setAnswer(a);
@@ -103,7 +125,37 @@ export function AskScreen({
     const whole = wantsWholeDay(q);
     setRulesOnly(whole && !unk);
     setPartial(a.partial);
-    setAiRun(() => (aiReady && a.matched.length > 0 && !unk && !whole && !a.partial ? () => generateAskAnswer(q, a.matched, Date.now()) : null));
+    // A generated answer must not turn an inferred transcript or an unknown
+    // capture time into a claimed fact. Those records remain visible below.
+    const unsafeForTimedProse = a.matched.some((s) => s.source === 'inferred' || s.timeBasis === 'saved');
+    setAiRecords(a.matched);
+    setAiRun(() => (aiReady && a.matched.length > 0 && !unk && !whole && !a.partial && !unsafeForTimedProse && !asksForAggregate(q) ? () => generateAskAnswer(q, a.matched, Date.now()) : null));
+  };
+
+  const readCurrentLocation = async () => {
+    const seq = askSeq.current;
+    if (getCaptureState().pauseAll) { setLiveLocation('Capture is paused. Resume it in Data before requesting a fresh location.'); return; }
+    const generation = getCaptureState().pauseGeneration;
+    setLiveBusy(true);
+    setLiveLocation('Getting a fresh location on this device…');
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (!permission.granted) { if (seq === askSeq.current) setLiveLocation('Location permission was not granted. The saved fix above is unchanged.'); return; }
+      if (seq !== askSeq.current) return;
+      if (getCaptureState().pauseAll || getCaptureState().pauseGeneration !== generation) { setLiveLocation('Capture was paused; no fresh location was requested.'); return; }
+      const fix = await Promise.race([
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High, mayShowUserSettingsDialog: false }),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 20000)),
+      ]);
+      if (seq !== askSeq.current) return;
+      if (getCaptureState().pauseAll || getCaptureState().pauseGeneration !== generation) { setLiveLocation('Capture was paused; the fresh location was discarded.'); return; }
+      const text = fix && formatFreshLocation({ latitude: fix.coords.latitude, longitude: fix.coords.longitude, accuracy: fix.coords.accuracy, timestamp: fix.timestamp }, Date.now());
+      setLiveLocation(text || 'A fresh location was unavailable or too old. Try again outdoors with location enabled.');
+    } catch {
+      if (seq === askSeq.current) setLiveLocation('Could not get a fresh location. Check device location settings and try again.');
+    } finally {
+      setLiveBusy(false);
+    }
   };
 
   // Deep link: #ask?q=garage runs the question on load (web).
@@ -114,8 +166,7 @@ export function AskScreen({
     const m = window.location.hash.match(/[?&]q=([^&]+)/);
     if (m) {
       const q = decodeURIComponent(m[1]);
-      setText(q);
-      ask(q);
+      void Promise.resolve().then(() => { setText(q); ask(q); });
     }
   }, [signals, aiReady]);
 
@@ -160,19 +211,28 @@ export function AskScreen({
             <Text key={i} style={styles.emptyText}>{l}</Text>
           ))}
           {nowAns.kind === 'fix' ? <Badge label="EVIDENCE: RECORDED FIX" color={theme.evidence} filled /> : null}
+          <Pressable style={styles.freshBtn} disabled={liveBusy} onPress={() => { void readCurrentLocation(); }} accessibilityRole="button" accessibilityLabel="Get a fresh location">
+            <Text style={styles.goText}>{liveBusy ? 'Getting location…' : 'Get fresh location'}</Text>
+          </Pressable>
+          <Text style={styles.emptyText}>Foreground only; not saved.</Text>
+          {liveLocation ? <Text style={styles.emptyText}>{liveLocation}</Text> : null}
         </View>
       ) : null}
       {answer ? (
         <View>
           <SectionLabel>{asked}</SectionLabel>
+          {asksForAggregate(asked) ? <Text style={styles.emptyText}>Amounts and distances are shown as individual records; overlapping or cumulative figures are not added together.</Text> : null}
           {sem.phase !== 'running' && !(sem.phase === 'done' && sem.res?.mode === 'abstain') && (sem.phase === 'done' && sem.res && sem.res.mode === 'ranked' ? sem.res.shown : answer.matched).some(isSampleSignal) ? (
             <Text style={{ color: theme.inferred, fontSize: 12, marginBottom: 8 }}>
               SAMPLE DATA: the records shown are the built-in sample journey, not your own captures.
             </Text>
           ) : null}
+          {!semHides && aiReady && !aiRun && answer.matched.some((s) => s.source === 'inferred' || s.timeBasis === 'saved') ? (
+            <Text style={styles.emptyText}>Showing the records separately: an inferred item or unknown capture time should not be presented as a confirmed event.</Text>
+          ) : null}
           {!semHides && aiReady && answer.matched.length > 0 && unknownWord ? (
             <Text style={{ color: theme.textDim, fontSize: 12, marginBottom: 8 }}>
-              AI not run: no record mentions "{unknownWord}", so the records below only partly match and cannot answer the whole question.
+              {`AI not run: no record mentions "${unknownWord}", so the records below only partly match and cannot answer the whole question.`}
             </Text>
           ) : null}
           {!semHides && aiReady && answer.matched.length > 0 && rulesOnly ? (
@@ -185,7 +245,7 @@ export function AskScreen({
               AI not run: no single record matches every part of the question; these records match only part of it.
             </Text>
           ) : null}
-          {!semHides && aiReady && answer.matched.length === 0 ? (
+          {!semHides && aiReady && answer.matched.length === 0 && !aiRun ? (
             <Text style={{ color: theme.textDim, fontSize: 12, marginBottom: 8 }}>
               AI not run: no stored records match this question, so there is nothing to ground an answer in.
             </Text>
@@ -214,7 +274,7 @@ export function AskScreen({
               )}
             </Card>
           ) : null}
-          {aiRun && !semHides ? <AiAnswer key={`${asked}-${answer.matched.length}`} run={aiRun} recordHint={answer.matched.length} sampleHint={answer.matched.filter(isSampleSignal).length} /> : null}
+          {aiRun && (!semHides || (sem.phase === 'done' && sem.res?.mode === 'ranked')) ? <AiAnswer key={`${asked}-${aiRecords.map((s) => s.id).join(',')}-${askVersion}`} autoStart run={aiRun} recordHint={aiRecords.length} sampleHint={aiRecords.filter(isSampleSignal).length} /> : null}
           {semHides ? null : (<>
           <View style={styles.answerHead}>
             <Text style={styles.answerDate}>{answer.dateLabel}</Text>
@@ -257,8 +317,7 @@ export function AskScreen({
         <View style={styles.hint}>
           <Text style={styles.hintIcon}>✦</Text>
           <Text style={styles.hintText}>
-            Try "what happened last friday", "where was I on 20 nov", or a word
-            like "garage".
+            {'Try "what happened last friday", "where was I on 20 nov", or a word like "garage".'}
           </Text>
         </View>
       )}
@@ -300,6 +359,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   goText: { color: '#071018', fontSize: 18, fontWeight: '800' },
+  freshBtn: { alignSelf: 'flex-start', backgroundColor: theme.accent, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10, marginTop: 12 },
   chips: { marginBottom: 16, flexGrow: 0 },
   answerHead: {
     backgroundColor: theme.cardSoft,

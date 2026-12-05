@@ -1,0 +1,24 @@
+Android 36 x86_64 emulator, unminified test-only APK SHA-256
+2c99810720368e4c9108d5ca6a4dd65867a2505f2fe69f1c48bc7b1c2a97653b
+(Android Debug certificate; not a release or owner deliverable).
+
+The APK was installed as an update over the previous emulator-only debug
+build. The received-SMS and app-activity switches were initially off. After
+turning on received SMS and granting the Android permission, an emulator SMS
+with explicitly synthetic SAMPLE text and sender was injected. The Android
+inbox contained the message. After the app was force-stopped and reopened,
+the timeline showed an SMS received evidence record. Its detail displayed the
+same sample text and synthetic sender, source sensor, and receipt time in UTC.
+The app also displayed an SMS scan registered notification; registration is
+not proof that Android ran a scheduled background task.
+
+With global pause enabled, a second synthetic SMS containing the unique word
+"paused" was injected. After resuming and force-stopping/reopening the app,
+Ask's literal content search for that word returned no matching record. The
+first sample SMS remained in the timeline. This checks one paused message,
+not delayed delivery or every pause transition.
+
+This verifies one received-SMS import after reopen on this emulator only. It
+does not verify scheduling, permission withdrawal, delayed SMS,
+other message types, a physical phone, or a release-signed build. The emulator
+and System UI showed intermittent unresponsiveness under memory pressure.

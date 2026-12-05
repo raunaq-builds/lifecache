@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildAskPrompt, buildRecapPrompt, formatRecordLine, MAX_CONTEXT_RECORDS } from '../aiPrompt';
+import { asksForAggregate, buildAskPrompt, buildRecapPrompt, formatRecordLine, MAX_CONTEXT_RECORDS, validateAnswer } from '../aiPrompt';
 import { Signal } from '../../types';
 
 const NOW = Date.parse('2026-11-27T10:00:00+05:30');
@@ -38,6 +38,15 @@ test('system prompt enforces records-only grounding', () => {
   assert.match(p.system, /ONLY from the records/i);
   assert.match(p.system, /Never invent/);
   assert.match(p.system, /No stored records answer that/);
+  assert.match(p.system, /only the times actually available/i);
+  assert.doesNotMatch(p.system, /at least four different record times/i);
+  assert.match(p.system, /calendar entry is a scheduled plan/i);
+});
+
+test('aggregate questions do not request a generated total from overlapping records', () => {
+  for (const q of ['How much did I spend?', 'What was the total?', 'How far did I travel?']) assert.equal(asksForAggregate(q), true);
+  assert.equal(asksForAggregate('What happened at the garage?'), false);
+  assert.equal(validateAnswer('At 9:00 AM the total was 100.', [mk('a', NOW, 'Total 100')], { capped: false, mode: 'sentences' }).ok, false);
 });
 
 test('prompt caps records at MAX_CONTEXT_RECORDS and flags truncation', () => {
@@ -64,7 +73,6 @@ test('long details are truncated so context stays bounded', () => {
   assert.match(line, /…/);
 });
 
-import { validateAnswer } from '../aiPrompt';
 
 const G1 = mk('g1', Date.parse('2026-11-20T12:30:00+05:30'), 'Sharma Motors garage visit', {
   type: 'calendar', place: 'Muzaffarnagar', detail: 'Added to calendar while waiting. Radiator hose replaced.',

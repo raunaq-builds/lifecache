@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Platform } from 'react-native';
 import { Signal } from '../types';
+import { useNow } from '../hooks/useNow';
 import { theme } from '../theme';
 import { buildDayRecap, daysWithSignals, DayRef } from '../engine/recap';
 import { dayStartInZone, deviceZone, fmtDateLabelZ, zoneShort } from '../engine/tz';
@@ -22,7 +23,7 @@ export function RecapScreen({
   signals: Signal[];
   onSelectSignal: (s: Signal) => void;
 }) {
-  const now = Date.now();
+  const now = useNow();
   const days = useMemo(() => {
     const list = daysWithSignals(signals);
     const todayAnchor = dayStartInZone(now, deviceZone());
@@ -41,6 +42,7 @@ export function RecapScreen({
   }, []);
   const dayLabel = fmtDateLabelZ(day.anchor, now, day.tz);
   const evidence = recap.signals.filter((s) => s.source !== 'inferred');
+  const timedEvidence = evidence.filter((s) => s.timeBasis !== 'saved');
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
@@ -70,12 +72,15 @@ export function RecapScreen({
           SAMPLE DATA: {evidence.filter(isSampleSignal).length} of {evidence.length} evidence records this day are the built-in sample journey, not your own captures.
         </Text>
       ) : null}
-      {aiReady && evidence.length > 0 ? (
+      {aiReady && evidence.length !== timedEvidence.length ? (
+        <Text style={{ color: theme.textDim, fontSize: 12, marginBottom: 8 }}>AI summary excludes files whose actual capture time is unknown; they remain visible below.</Text>
+      ) : null}
+      {aiReady && timedEvidence.length > 0 ? (
         <AiAnswer
           key={`${day.tz}-${day.anchor}`}
-          run={() => generateRecap(dayLabel, evidence, Date.now())}
-          recordHint={evidence.length}
-          sampleHint={evidence.filter(isSampleSignal).length}
+          run={() => generateRecap(dayLabel, timedEvidence, now)}
+          recordHint={timedEvidence.length}
+          sampleHint={timedEvidence.filter(isSampleSignal).length}
         />
       ) : null}
 
@@ -125,7 +130,7 @@ export function RecapScreen({
       <Text style={styles.honesty}>
         The timeline below is rule-based: deterministic logic over your stored
         records. The AI card (when the model is downloaded) summarizes only
-        this day's evidence records on-device. No cloud.
+        this day&apos;s evidence records on-device. No cloud.
       </Text>
       <View style={{ height: 40 }} />
     </ScrollView>
