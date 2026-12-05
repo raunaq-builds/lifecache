@@ -40,7 +40,11 @@
       "llama.rn",
       [
         "expo-build-properties",
-        { "android": { "extraProguardRules": "-keep class com.rnwhisper.** { *; }" } }
+        {
+          "android": {
+            "extraProguardRules": "-keep class com.rnwhisper.** { *; }\n# WorkManager loads Room's generated implementation by its exact name and no-arg constructor.\n-keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }"
+          }
+        }
       ],
       [
         "expo-location",

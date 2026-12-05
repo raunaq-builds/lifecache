@@ -42,6 +42,8 @@ The versionCode 10 unminified x86_64 diagnostic build from commit `7b5e1b6` comp
 
 The latest `npx expo-doctor` passed 19 of 20 checks. Its React Native Directory metadata check flagged `@react-native-ml-kit/text-recognition` as untested on the New Architecture and the three local native modules as having no directory metadata; this is not evidence of a runtime failure or a pass for those modules. On the version 10 diagnostic, one synthetic English voice file imported through the normal picker and transcribed exactly as a separate inferred record; the fresh-location action also returned the injected emulator fix. Details and limits: `docs/evidence/2026-11-29-emulator-v10-voice-location.txt`.
 
+An R8-minified version 1.2.1 / code 10 x86_64 diagnostic build completed in 7m40s. Preserved artifact `C:\lcdiag\version10-r8-diagnostic.apk` SHA-256 `00e5ae83677b95648db781d06e986adc644a7802a8aec4b6f70d075ae55edf29`; matching mapping file `C:\lcdiag\version10-r8-mapping.txt` SHA-256 `d868e189c1981da44e62f2b23dd646b02438d28076d2148f8de097105e88480d`. It is a local debug-signed diagnostic and not a release-signed owner artifact. Calendar reproduction on this build remains pending.
+
 ## Blockers and unchecked work
 
 - No release-signed latest-source APK has been built or device-verified in this session. Calendar reproduction, mapped R8 diagnosis, upgrade preservation, scheduler, location exactness, lifecycle, storage-full and model inference remain UNCHECKED.
